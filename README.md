@@ -12,9 +12,11 @@ The notebook fetches this repository, installs dependencies, generates the
 dataset, checks the detected hardware, runs a smoke test, then trains and
 evaluates both conditions. **No source ZIP or dataset upload is required.**
 
-Use the optional Google Drive setting to preserve data and checkpoints between
-Colab sessions. The final cell downloads a results ZIP to return for analysis.
-The actual source commit is recorded with the results.
+Google Drive saving is enabled by default for model checkpoints, logs, figures
+and reports. **The dataset stays in temporary Colab storage and is not saved to
+Drive.** After runtime loss, regenerate the dataset before resuming. The final
+cell saves a results ZIP to Drive and downloads it to return for analysis.
+The actual source commit and small dataset manifest/audit are recorded with the results.
 
 See [the detailed instructions](object_grid_jepa/README.md) for configuration,
 local checks, evaluation controls and interpretation. Generated data, model

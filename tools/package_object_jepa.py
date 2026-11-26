@@ -4,6 +4,7 @@ import hashlib
 import inspect
 import json
 from pathlib import Path
+import shutil
 import stat
 import subprocess
 import zipfile
@@ -66,6 +67,34 @@ def initialize_git_source(work,repository,ref):
     return work
 
 
+def configure_storage(work,drive_root=None):
+    """Keep generated clouds local; optionally persist only experiment outputs."""
+    work=Path(work).resolve()
+    data=work/'artifacts'/'data'
+    artifacts=Path(drive_root).resolve() if drive_root is not None else work/'artifacts'
+    data.mkdir(parents=True,exist_ok=True);artifacts.mkdir(parents=True,exist_ok=True)
+    shutil.copy2(work/'source_git_revision.json',artifacts/'source_git_revision.json')
+    return data,artifacts
+
+
+def package_results(work,data,artifacts):
+    """Export checkpoints/diagnostics and metadata, never point-cloud caches."""
+    work=Path(work);data=Path(data);artifacts=Path(artifacts)
+    result=work/'object_grid_jepa_results.zip'
+    metadata={'dataset_manifest.json':data/'manifest.json',
+              'dataset_audit.json':data/'dataset_audit.json',
+              'source_git_revision.json':work/'source_git_revision.json'}
+    with zipfile.ZipFile(result,'w',compression=zipfile.ZIP_DEFLATED) as archive:
+        for path in artifacts.rglob('*'):
+            relative=path.relative_to(artifacts)
+            if (path.is_file() and 'data' not in relative.parts and path.suffix not in {'.npz','.npy'}
+                    and path.name!=result.name and str(relative) not in metadata):
+                archive.write(path,relative)
+        for name,path in metadata.items():archive.write(path,name)
+    shutil.copy2(result,artifacts/result.name)
+    return result
+
+
 def build_notebook(path):
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     cells=[]
@@ -79,11 +108,12 @@ This notebook generates procedural objects, checks geometry, benchmarks the dete
 then matched block-only and mixed-mask pilots. It has no geometry decoder and does not claim completion succeeds before evaluation.
 
 Bulk generation/training can take substantial time depending on the actual runtime. No particular GPU or duration is assumed.
-Checkpoints can be resumed with the same source/config/dataset. Download results before releasing the runtime, or explicitly choose Drive below.
+Checkpoints can be resumed with the same source/config/dataset. Drive saving is enabled below for models and results.
+The dataset stays in temporary Colab storage and is regenerated after runtime loss.
 ''')
     code('''from google.colab import files
 from pathlib import Path
-import json, os, subprocess, sys, zipfile
+import json, os, shutil, subprocess, sys, zipfile
 '''+inspect.getsource(initialize_git_source)+'''
 REPOSITORY = 'https://github.com/kmylonas/3d-jepa.git'
 SOURCE_REF = 'main'  # Clone once; existing sessions retain their recorded commit.
@@ -103,19 +133,22 @@ if not report['cuda']:
     raise RuntimeError('Select Runtime → Change runtime type → GPU, then rerun.')
 subprocess.run([sys.executable, '-m', 'pytest', 'tests', '-q'], check=True)
 ''')
-    markdown('''## Choose where experiment artifacts live
-The default is this temporary Colab runtime. Set `USE_DRIVE=True` only if you want to mount your own Drive for persistent checkpoints/data.
+    markdown('''## Save models/results to Drive; keep the dataset local
+`USE_DRIVE=True` mounts your Drive for checkpoints, logs, figures, reports and small reproducibility metadata.
+The full/partial point-cloud dataset always stays in the temporary runtime, even when Drive is enabled.
+After runtime loss, regenerate it with the same source/config before resuming. Set `USE_DRIVE=False` to keep everything temporary.
 ''')
-    code('''USE_DRIVE = False
+    code(inspect.getsource(configure_storage)+'''
+USE_DRIVE = True
 if USE_DRIVE:
     from google.colab import drive
     drive.mount('/content/drive')
-    ARTIFACTS = Path('/content/drive/MyDrive/object_grid_jepa_pilot')
-else:
-    ARTIFACTS = WORK / 'artifacts'
-ARTIFACTS.mkdir(parents=True, exist_ok=True)
-DATA = ARTIFACTS / 'data'
+drive_root = Path('/content/drive/MyDrive/object_grid_jepa_pilot') if USE_DRIVE else None
+DATA, ARTIFACTS = configure_storage(WORK, drive_root)
 RUNS = ARTIFACTS / 'runs'
+PREVIEW = WORK / 'artifacts' / 'preview'
+print('Temporary dataset:', DATA)
+print('Checkpoints and results:', ARTIFACTS)
 def command(module, *arguments):
     subprocess.run([sys.executable, '-m', module, *map(str, arguments)], check=True)
 ''')
@@ -124,10 +157,15 @@ Left: full sampled surface. Middle: one depth-derived partial view. Right: measu
 The visibility slice describes grid centers, not guaranteed whole-cell emptiness.
 ''')
     code('''from IPython.display import display, Image
-command('object_grid_jepa.preview', '--output', ARTIFACTS / 'preview')
-display(Image(filename=str(ARTIFACTS / 'preview/object_examples.png')))
-display(Image(filename=str(ARTIFACTS / 'preview/visibility_example.png')))
-print((ARTIFACTS / 'preview/preview_audit.json').read_text())
+command('object_grid_jepa.preview', '--output', PREVIEW)
+display(Image(filename=str(PREVIEW / 'object_examples.png')))
+display(Image(filename=str(PREVIEW / 'visibility_example.png')))
+print((PREVIEW / 'preview_audit.json').read_text())
+if USE_DRIVE:
+    (ARTIFACTS / 'preview').mkdir(parents=True, exist_ok=True)
+    for path in PREVIEW.iterdir():
+        if path.suffix in {'.png', '.json'}:
+            shutil.copy2(path, ARTIFACTS / 'preview' / path.name)
 ''')
     markdown('''## Generate/cache ProceduralObjects-v0
 300 meshes split by geometry ID; 8,192 full points; calibrated 128² partial views.
@@ -135,6 +173,8 @@ Generation is resumable: completed files are reused only under the same manifest
 ''')
     code("""command('object_grid_jepa.data', '--output', DATA)
 audit = json.loads((DATA / 'dataset_audit.json').read_text())
+shutil.copy2(DATA / 'manifest.json', ARTIFACTS / 'dataset_manifest.json')
+shutil.copy2(DATA / 'dataset_audit.json', ARTIFACTS / 'dataset_audit.json')
 print({key: value for key, value in audit.items() if key != 'coverage_by_object'})
 if not audit['complete'] or audit['views_below128_points']:
     raise RuntimeError('Incomplete/invalid view cache. Inspect the dataset audit before training.')
@@ -192,16 +232,12 @@ for condition in ['block', 'mixed']:
 ''')
     markdown('''## Download results to return to this chat
 Includes checkpoints, histories, hardware/config manifests, figures and evaluation tables, but not the large dataset cache.
+The ZIP is also saved alongside your Drive results when Drive is enabled.
 Return this zip so we can inspect results and decide whether to repeat seeds1/2, revise masking, or train a separate decoder.
 ''')
-    code('''result_zip = WORK / 'object_grid_jepa_results.zip'
-with zipfile.ZipFile(result_zip, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
-    for path in ARTIFACTS.rglob('*'):
-        if path.is_file() and 'data' not in path.relative_to(ARTIFACTS).parts:
-            archive.write(path, path.relative_to(ARTIFACTS))
-    archive.write(DATA / 'manifest.json', 'dataset_manifest.json')
-    archive.write(DATA / 'dataset_audit.json', 'dataset_audit.json')
-    archive.write(WORK / 'source_git_revision.json', 'source_git_revision.json')
+    code(inspect.getsource(package_results)+'''
+result_zip = package_results(WORK, DATA, ARTIFACTS)
+print('Saved results archive:', ARTIFACTS / result_zip.name)
 files.download(str(result_zip))
 ''')
     notebook=dict(nbformat=4,nbformat_minor=5,metadata=dict(kernelspec=dict(display_name='Python3',language='python',name='python3'),

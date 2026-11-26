@@ -24,9 +24,18 @@ with an explicit message. CUDA kernels and full training must be verified in
 the user's actual runtime; local CPU verification does not establish GPU fit
 or representation-learning success.
 
-Colab storage is temporary. The notebook offers `USE_DRIVE=True` as an explicit
-optional choice for persistent data/checkpoints. Resume uses the same source,
-scientific config and data manifest; mismatches are rejected. After a kernel
+Drive saving is enabled by default (`USE_DRIVE=True`). Authorize the mount when
+Colab prompts you. Checkpoints (including student, teacher, predictor and
+optimizer state), logs, figures, reports, source revision and small dataset
+manifest/audit files are saved under
+`/content/drive/MyDrive/object_grid_jepa_pilot`. The final results ZIP is saved
+there too. Point-cloud files, including preview clouds, are never copied to
+Drive; the generated dataset remains under `/content/3d-jepa/artifacts/data`.
+Set `USE_DRIVE=False` to keep all outputs temporary instead.
+
+After runtime loss, regenerate the deterministic dataset before resuming.
+Resume uses the same source, scientific config and data manifest; mismatches
+are rejected. After a kernel
 restart, rerun setup: it checks and reuses the same Git checkout without pulling
 new code into an existing run. Edited tracked source is rejected. On a new
 runtime, set `SOURCE_REF` to the commit recorded in `source_git_revision.json`

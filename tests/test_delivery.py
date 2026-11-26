@@ -78,3 +78,36 @@ def test_git_setup_clones_and_restarts_at_same_commit_without_fetch(tmp_path):
     (destination/'model.py').write_text('modified\n')
     with pytest.raises(ValueError,match='modified'):
         initialize(destination,str(origin),'main')
+
+
+def test_drive_storage_keeps_dataset_local_and_persists_source_revision(tmp_path):
+    configure=getattr(package_object_jepa,'configure_storage',None)
+    assert callable(configure), 'Separate dataset and result storage is missing'
+    work=tmp_path/'runtime';work.mkdir()
+    (work/'source_git_revision.json').write_text('{"commit": "abc"}')
+    drive=tmp_path/'drive'
+    data,artifacts=configure(work,drive)
+    assert data.is_relative_to(work)
+    assert not data.is_relative_to(drive)
+    assert artifacts==drive.resolve()
+    assert (artifacts/'source_git_revision.json').read_text()=='{"commit": "abc"}'
+
+
+def test_results_export_saves_models_without_dataset_or_previous_archive(tmp_path):
+    export=getattr(package_object_jepa,'package_results',None)
+    assert callable(export), 'Persistent results export is missing'
+    work=tmp_path/'runtime';work.mkdir()
+    data=work/'data';data.mkdir()
+    artifacts=tmp_path/'drive';artifacts.mkdir()
+    (work/'source_git_revision.json').write_text('{"commit": "abc"}')
+    for name in ['manifest.json','dataset_audit.json']:(data/name).write_text('{}')
+    (data/'full.npz').write_bytes(b'large dataset')
+    (artifacts/'best.pt').write_bytes(b'model checkpoint')
+    (artifacts/'preview').mkdir()
+    (artifacts/'preview'/'cloud.npz').write_bytes(b'point cloud')
+    (artifacts/'preview'/'figure.png').write_bytes(b'figure')
+    for _ in range(2):
+        result=export(work,data,artifacts)
+        assert (artifacts/result.name).read_bytes()==result.read_bytes()
+        with zipfile.ZipFile(result) as archive:
+            assert set(archive.namelist())=={'best.pt','preview/figure.png','dataset_manifest.json','dataset_audit.json','source_git_revision.json'}

@@ -18,6 +18,11 @@ Drive.** After runtime loss, regenerate the dataset before resuming. The final
 cell saves a results ZIP to Drive and downloads it to return for analysis.
 The actual source commit and small dataset manifest/audit are recorded with the results.
 
+Commands stream live output and save logs to `object_grid_jepa_pilot/logs` on
+Drive. Quiet commands emit a 15-second heartbeat. Dataset generation reports
+completed/reused views, elapsed time and a render ETA; its raycasting runs on
+CPU, while model training uses the detected GPU.
+
 See [the detailed instructions](object_grid_jepa/README.md) for configuration,
 local checks, evaluation controls and interpretation. Generated data, model
 checkpoints, environments, archives and notebook outputs are excluded from Git.

@@ -4,9 +4,13 @@ import hashlib
 import inspect
 import json
 from pathlib import Path
+import queue
 import shutil
 import stat
 import subprocess
+import sys
+import threading
+import time
 import zipfile
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -95,6 +99,48 @@ def package_results(work,data,artifacts):
     return result
 
 
+def run_command(module,*arguments,log_dir=None,heartbeat_seconds=15.):
+    """Forward live child output into notebook output and optional persistent logs."""
+    if heartbeat_seconds<=0:raise ValueError('Heartbeat interval must be positive')
+    started=time.monotonic();log=None
+    if log_dir is not None:
+        directory=Path(log_dir);directory.mkdir(parents=True,exist_ok=True)
+        log=(directory/f'{module}_{time.time_ns()}.log').open('w')
+    def emit(line):
+        print(line,end='',flush=True)
+        if log is not None:log.write(line);log.flush()
+    command=[sys.executable,'-u','-m',module,*map(str,arguments)]
+    emit(f'[{module}] starting: {" ".join(command)}\n')
+    try:
+        with subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1) as process:
+            output=queue.Queue()
+            def read_output():
+                try:
+                    for line in process.stdout:output.put(line)
+                finally:output.put(None)
+            reader=threading.Thread(target=read_output,daemon=True);reader.start()
+            try:
+                while True:
+                    try:line=output.get(timeout=heartbeat_seconds)
+                    except queue.Empty:
+                        emit(f'[{module}] still running; elapsed {(time.monotonic()-started)/60:.1f} min (no new output)\n')
+                        continue
+                    if line is None:break
+                    emit(line)
+                code=process.wait()
+            except BaseException:
+                process.terminate()
+                try:process.wait(timeout=5)
+                except subprocess.TimeoutExpired:process.kill();process.wait()
+                emit(f'[{module}] interrupted; child stopped. Completed cache/checkpoint files remain.\n')
+                raise
+            finally:reader.join(timeout=1)
+        emit(f'[{module}] exited with code {code}; elapsed {(time.monotonic()-started)/60:.1f} min\n')
+        if code:raise subprocess.CalledProcessError(code,command)
+    finally:
+        if log is not None:log.close()
+
+
 def build_notebook(path):
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     cells=[]
@@ -113,14 +159,14 @@ The dataset stays in temporary Colab storage and is regenerated after runtime lo
 ''')
     code('''from google.colab import files
 from pathlib import Path
-import json, os, shutil, subprocess, sys, zipfile
-'''+inspect.getsource(initialize_git_source)+'''
+import json, os, queue, shutil, subprocess, sys, threading, time, zipfile
+'''+inspect.getsource(run_command)+'\n'+inspect.getsource(initialize_git_source)+'''
 REPOSITORY = 'https://github.com/kmylonas/3d-jepa.git'
 SOURCE_REF = 'main'  # Clone once; existing sessions retain their recorded commit.
 WORK = initialize_git_source(Path('/content/3d-jepa'), REPOSITORY, SOURCE_REF)
 os.chdir(WORK)
 if str(WORK) not in sys.path: sys.path.insert(0, str(WORK))
-subprocess.run([sys.executable, '-m', 'pip', 'install', '-e', '.[dev]'], check=True)
+run_command('pip', 'install', '-e', '.[dev]', log_dir=WORK / 'artifacts' / 'logs')
 print('Source revision:', (WORK / 'source_git_revision.json').read_text())
 ''')
     markdown('''## Detect hardware and run CPU-sized correctness checks
@@ -131,7 +177,7 @@ report = hardware_report()
 print(json.dumps(report, indent=2))
 if not report['cuda']:
     raise RuntimeError('Select Runtime → Change runtime type → GPU, then rerun.')
-subprocess.run([sys.executable, '-m', 'pytest', 'tests', '-q'], check=True)
+run_command('pytest', 'tests', '-q', log_dir=WORK / 'artifacts' / 'logs')
 ''')
     markdown('''## Save models/results to Drive; keep the dataset local
 `USE_DRIVE=True` mounts your Drive for checkpoints, logs, figures, reports and small reproducibility metadata.
@@ -145,12 +191,16 @@ if USE_DRIVE:
     drive.mount('/content/drive')
 drive_root = Path('/content/drive/MyDrive/object_grid_jepa_pilot') if USE_DRIVE else None
 DATA, ARTIFACTS = configure_storage(WORK, drive_root)
+if USE_DRIVE:
+    (ARTIFACTS / 'logs').mkdir(parents=True, exist_ok=True)
+    for path in (WORK / 'artifacts' / 'logs').glob('*.log'):
+        shutil.copy2(path, ARTIFACTS / 'logs' / path.name)
 RUNS = ARTIFACTS / 'runs'
 PREVIEW = WORK / 'artifacts' / 'preview'
 print('Temporary dataset:', DATA)
 print('Checkpoints and results:', ARTIFACTS)
 def command(module, *arguments):
-    subprocess.run([sys.executable, '-m', module, *map(str, arguments)], check=True)
+    run_command(module, *arguments, log_dir=ARTIFACTS / 'logs')
 ''')
     markdown('''## Inspect three objects before bulk generation
 Left: full sampled surface. Middle: one depth-derived partial view. Right: measured depth.
@@ -170,6 +220,11 @@ if USE_DRIVE:
     markdown('''## Generate/cache ProceduralObjects-v0
 300 meshes split by geometry ID; 8,192 full points; calibrated 128² partial views.
 Generation is resumable: completed files are reused only under the same manifest. Training objects also get held-out-view caches for the known-shape diagnostic.
+This is **12,240 views rendered on CPU**, even in a GPU runtime; the GPU is used for model training.
+Progress reports completed/reused views, the current object/view, elapsed time and a running ETA.
+Every command streams output/errors and prints a 15-second heartbeat during quiet phases. Logs are saved under `ARTIFACTS/logs`.
+`DATA/generation_progress.json` is also updated during generation. Interrupting the cell stops its child process;
+rerunning reuses completed view files. Avoid resetting the runtime if you want to keep the temporary dataset cache.
 ''')
     code("""command('object_grid_jepa.data', '--output', DATA)
 audit = json.loads((DATA / 'dataset_audit.json').read_text())

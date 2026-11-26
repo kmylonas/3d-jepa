@@ -42,6 +42,20 @@ runtime, set `SOURCE_REF` to the commit recorded in `source_git_revision.json`
 and choose the same persistent artifact location. `SOURCE_REF` accepts a branch,
 tag or full commit SHA on the initial clone.
 
+Generation renders 12,240 camera views using CPU raycasting; a GPU runtime does
+not accelerate this renderer. Generation prints completed/generated/reused
+view counts, current object/view, elapsed time and a measured render ETA, and
+updates `DATA/generation_progress.json`. Completed NPZ files are reused when
+the generation cell is rerun in the same runtime.
+
+All dataset, preview, training and evaluation commands stream stdout/stderr
+into the notebook and save timestamped logs under `ARTIFACTS/logs` (on Drive
+by default). A 15-second heartbeat reports quiet but still-running commands;
+it indicates liveness, not successful numerical progress. Training logs GPU
+memory trials, updates/losses, validation and checkpoint saves. Interrupting
+a command stops its child process. Keep the runtime alive to retain cached
+data; resetting it discards the temporary dataset.
+
 ## What is implemented
 
 - 300 generated opaque watertight objects: boxes/cubes, plain can-like cylinders,

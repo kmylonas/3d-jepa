@@ -46,11 +46,14 @@ def benchmark_microbatch(model,example,effective_batch=16):
         if batch>effective_batch:break
         torch.cuda.empty_cache();torch.cuda.reset_peak_memory_stats()
         try:
+            print(f'[runtime] Testing microbatch={batch}, precision={report["precision"]}',flush=True)
             peak=trial(batch);total=torch.cuda.get_device_properties(0).total_memory
             trials.append(dict(microbatch=batch,peak_gib=peak/2**30))
+            print(f'[runtime] Microbatch={batch}: peak={peak/2**30:.2f} GiB, total={total/2**30:.2f} GiB',flush=True)
             if peak>total*.70:break
             chosen=batch
         except torch.cuda.OutOfMemoryError:
+            print(f'[runtime] Microbatch={batch} exhausted GPU memory; using a smaller measured batch',flush=True)
             trials.append(dict(microbatch=batch,oom=True));break
         finally:
             model.zero_grad(set_to_none=True)

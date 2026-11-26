@@ -3,6 +3,7 @@ import argparse
 from dataclasses import asdict
 import json
 from pathlib import Path
+import time
 import numpy as np
 import trimesh
 
@@ -87,7 +88,34 @@ def generate_dataset(root,manifest,limit=None,views=None):
         raise ValueError('Existing dataset manifest differs; use a new directory')
     atomic_json(root/'manifest.json',manifest)
     config=DataConfig(**manifest['config'])
+    jobs=[]
     for record in manifest['objects'][:limit]:
+        schedules=manifest['evaluation_views']
+        if record['split']=='train':schedules=manifest['training_views']+schedules
+        jobs.append((record,schedules if views is None else schedules[:views]))
+    total=sum(len(schedule) for _,schedule in jobs)
+    cached=sum((root/record['id']/(view['id']+'.npz')).exists() for record,schedule in jobs for view in schedule)
+    started=time.monotonic();generated=0;last_log=started
+    def progress(phase,record=None,view=None,log=False,**extra):
+        nonlocal last_log
+        now=time.monotonic();elapsed=now-started
+        remaining=total-cached-generated
+        eta=0. if remaining==0 else remaining*elapsed/generated if generated else None
+        status=dict(phase=phase,total_objects=len(jobs),total_views=total,cached_views=cached,
+                    generated_views=generated,completed_views=cached+generated,elapsed_seconds=elapsed,
+                    eta_seconds=eta,current_object=None if record is None else record['id'],
+                    current_view=None if view is None else view['id'],updated_unix_seconds=time.time(),**extra)
+        atomic_json(root/'generation_progress.json',status)
+        if log or now-last_log>=10:
+            eta_text='estimating' if eta is None else f'{eta/60:.1f} min'
+            print(f'[data] {phase}: {cached+generated}/{total} views '
+                  f'({generated} generated, {cached} reused), elapsed {elapsed/60:.1f} min, render ETA {eta_text}; '
+                  f'object={status["current_object"]} view={status["current_view"]}',flush=True)
+            last_log=now
+    print(f'[data] CPU raycasting: {len(jobs)} objects, {total} camera views; output={root}',flush=True)
+    progress('starting',log=True)
+    for record,schedules in jobs:
+        progress('generating',record,log=True)
         directory=root/record['id'];full_path=directory/'full.npz'
         mesh=make_mesh(record)
         if not full_path.exists():
@@ -97,13 +125,10 @@ def generate_dataset(root,manifest,limit=None,views=None):
             atomic_npz(full_path,full=full,vertices=mesh.vertices,faces=mesh.faces,
                        mesh_hash=np.array(digest(dict(vertices=np.round(mesh.vertices,12).tolist(),faces=mesh.faces.tolist()))),
                        coverage_fraction=np.float32(len(cells&dense_cells)/max(1,len(dense_cells))))
-        schedules=manifest['training_views'] if record['split']=='train' else manifest['evaluation_views']
-        # Known-shape novel-view diagnostic uses a separate, interleaved camera set.
-        if record['split']=='train':schedules=schedules+manifest['evaluation_views']
-        if views is not None:schedules=schedules[:views]
         for view in schedules:
             path=directory/(view['id']+'.npz')
             if path.exists():continue
+            progress('rendering',record,view)
             cam=camera(view['azimuth'],view['elevation'],config.image_size)
             depth=render_depth(mesh,cam);partial=backproject(depth,cam)
             if len(partial)>config.partial_points:
@@ -111,8 +136,11 @@ def generate_dataset(root,manifest,limit=None,views=None):
                 partial=partial[np.random.default_rng(seed).choice(len(partial),config.partial_points,replace=False)]
             atomic_npz(path,partial=partial,depth=depth,K=cam['K'],T_world_from_camera=cam['T_world_from_camera'],
                        T_camera_from_world=cam['T_camera_from_world'])
-        print(f'cached {record["id"]} ({record["split"]})',flush=True)
-    dataset_audit(root,manifest)
+            generated+=1
+            progress('generating',record,view)
+    progress('auditing',log=True)
+    audit=dataset_audit(root,manifest)
+    progress('finished',log=True,audit_complete=audit['complete'])
     return root
 
 

@@ -171,6 +171,7 @@ def extract(model,random_model,root,objects,views,mean,coordinate_floor,referenc
     rows=[];donors=donor_map(objects);by_id={o['id']:o for o in objects}
     for object_number,obj in enumerate(objects):
         available=required_views(root,obj,views)
+        print(f'[evaluate] Object {object_number+1}/{len(objects)}: {obj["id"]}, {len(available)} views',flush=True)
         donor=by_id[donors[obj['id']]]
         for view in available:
             item=load_example(root,obj['id'],view['id'])
@@ -230,6 +231,7 @@ def readout_report(train,val,test):
     result={};correct_by_arm={};errors_by_arm={}
     ids=[r['shape_id'] for r in test];y=np.array([FAMILIES.index(r['family']) for r in test]);dims=np.stack([r['dimensions'] for r in test])
     for name in train[0]['vectors']:
+        print(f'[evaluate] Fitting/scoring readout: {name}',flush=True)
         # The context intervention reuses the clean trained probe, never a refitted donor head.
         fit_name='trained' if name=='shuffled_context' else name
         classifier,regressor=probe_fit(train,val,fit_name)
@@ -259,6 +261,7 @@ def run_evaluation(args):
     from .train import Records,teacher_reference,seed_all
     from .runtime import hardware_report
     if not torch.cuda.is_available():raise RuntimeError('Full evaluation is a Colab GPU workload; local checks exercise its components only')
+    print(f'[evaluate] Loading checkpoint {args.checkpoint}',flush=True)
     device=torch.device('cuda');seed_all(0)
     state=torch.load(args.checkpoint,map_location='cpu',weights_only=False)
     manifest=load_manifest(args.data)
@@ -267,13 +270,19 @@ def run_evaluation(args):
     model=GridJEPA(model_config(state['model_config'])).to(device);model.load_state_dict(state['model']);model.eval()
     random_model=randomized_path(model)
     records=Records(args.data,'train',model.config.grid,device)
-    mean,variance=teacher_reference(model,records);coordinate_floor=fit_coordinate_floor(model,mean)
+    mean,variance=teacher_reference(model,records)
+    print('[evaluate] Fitting coordinate-only reference',flush=True)
+    coordinate_floor=fit_coordinate_floor(model,mean)
+    print('[evaluate] Auditing resampling, variance and rank',flush=True)
     audit=representation_audit(model,args.data,records.objects)
     # Four predeclared train/validation views limit probe extraction cost; test uses all24.
     views_train=manifest['training_views'][::6];views_val=manifest['evaluation_views'][::6]
     objects={split:[o for o in manifest['objects'] if o['split']==split] for split in ['train','val','test']}
+    print('[evaluate] Training-split probe features',flush=True)
     train=extract(model,random_model,args.data,objects['train'],views_train,mean,coordinate_floor,False)
+    print('[evaluate] Validation-split probe features',flush=True)
     val=extract(model,random_model,args.data,objects['val'],views_val,mean,coordinate_floor,False)
+    print('[evaluate] Unseen-object test features',flush=True)
     test=extract(model,random_model,args.data,objects['test'],manifest['evaluation_views'],mean,coordinate_floor)
     readouts=readout_report(train,val,test);latent={}
     for name in test[0]['metrics']:
@@ -283,8 +292,10 @@ def run_evaluation(args):
             latent[name][group]=object_bootstrap([r['metrics'][name][group] for r in selected],[r['shape_id'] for r in selected])
     known=[]
     for family in FAMILIES:known.extend([o for o in objects['train'] if o['family']==family][:5])
+    print('[evaluate] Known-shape / novel-view diagnostic',flush=True)
     known_test=extract(model,random_model,args.data,known,manifest['evaluation_views'],mean,coordinate_floor,False)
     known_readouts=readout_report(train,val,known_test)
+    print('[evaluate] Held-out artificial-mask completion',flush=True)
     masked_report=artificial_mask_report(model,random_model,Records(args.data,'test',model.config.grid,device),mean,coordinate_floor)
     report=dict(condition=state['run']['condition'],checkpoint_step=state['step'],data_hash=manifest['hash'],
                 checkpoint_selection=state.get('best'),hardware=hardware_report(),teacher_fixed_cell_variance=variance,

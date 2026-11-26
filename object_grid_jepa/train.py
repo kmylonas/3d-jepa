@@ -155,13 +155,16 @@ class Records:
 @torch.no_grad()
 def teacher_reference(model,records,audit_count=30):
     reference=None;audit=[];by_family={}
-    for obj in records.objects:
+    print(f'[train] Teacher reference: {len(records.objects)} complete clouds',flush=True)
+    for number,obj in enumerate(records.objects,1):
         with autocast_context(next(model.parameters()).device):
             features=model.teacher([records.full(obj)])[0][0]
         features=F.layer_norm(features.float(),(features.shape[-1],))
         reference=features.clone() if reference is None else reference+features
         count=by_family.get(obj['family'],0)
         if count<audit_count//3:audit.append(features);by_family[obj['family']]=count+1
+        if number==1 or number%25==0 or number==len(records.objects):
+            print(f'[train] Teacher reference {number}/{len(records.objects)}: {obj["id"]}',flush=True)
     if reference is None:raise ValueError('No training objects for teacher reference')
     variance=float(torch.stack(audit).var(dim=0,unbiased=False).mean())
     return reference/len(records.objects),variance
@@ -200,6 +203,7 @@ def learning_rate(step,steps):
 
 def run_training(args):
     report=hardware_report();verify=args.verify_cpu
+    print(f'[train] Starting {args.condition}; hardware={json.dumps(report)}',flush=True)
     if not report['cuda'] and not verify:raise RuntimeError('Training belongs on the Colab GPU runtime; local verification only uses --verify-cpu')
     if verify and (args.steps>2 or args.effective_batch>2):raise ValueError('CPU verification is limited to two steps/batch2; not a pilot training run')
     device=torch.device('cpu' if verify else 'cuda');dtype=torch.float32 if verify else precision_dtype(report)
@@ -227,6 +231,7 @@ def run_training(args):
         if counters:
             train.attempts=counters['attempts'];train.failures=counters['failures'];train.by_mode=counters['by_mode']
         skipped=state.get('skipped_updates',0);last_entry=state.get('last_entry')
+        print(f'[train] Resuming at update {initial}/{args.steps}',flush=True)
     elif (output/'run.json').exists():
         previous=json.loads((output/'run.json').read_text())
         if any(previous.get(key)!=value for key,value in run.items()):raise ValueError('Existing run configuration differs; use a new output directory')
@@ -234,6 +239,7 @@ def run_training(args):
     if initial_variance is None:_,initial_variance=teacher_reference(model,train)
     microbatch=args.microbatch
     if microbatch is None:
+        print('[train] Measuring GPU microbatch memory',flush=True)
         sample=train.batch(1,'mixed',np.random.default_rng(123))[0]
         benchmark=benchmark_microbatch(model,sample,args.effective_batch)
         microbatch=benchmark['microbatch'];atomic_json(output/'hardware.json',benchmark)
@@ -241,6 +247,8 @@ def run_training(args):
         if not 1<=microbatch<=args.effective_batch:raise ValueError('Invalid microbatch')
         atomic_json(output/'hardware.json',dict(**report,microbatch=microbatch,manual_microbatch=True))
     atomic_json(output/'run.json',dict(**run,model_config=asdict(cfg),initial_variance=initial_variance))
+    print(f'[train] Updates {initial+1}..{args.steps}; microbatch={microbatch}; '
+          f'effective batch={args.effective_batch}; checkpoints={output}',flush=True)
     for step in range(initial,args.steps):
         examples=train.batch(args.effective_batch,args.condition,rng)
         lr=learning_rate(step,args.steps)
@@ -256,6 +264,7 @@ def run_training(args):
                    block_surface_fractions=[e['mask_surface_fraction'] for e in block_examples],
                    block_volume_cells=[e['mask_volume_cells'] for e in block_examples],skipped_updates=skipped,**result)
         if (step+1)%args.validate_every==0 or step+1==args.steps:
+            print(f'[train] Validation at update {step+1}/{args.steps}',flush=True)
             metrics=validate(model,train,val)
             score=validation_score(metrics['block'],metrics['mean_block'],metrics['camera'],metrics['mean_camera'],metrics['variance'],initial_variance)
             entry.update(validation=metrics,selection_score=score)
@@ -266,8 +275,9 @@ def run_training(args):
                                 counters=dict(attempts=train.attempts,failures=train.failures,by_mode=train.by_mode),skipped_updates=skipped)
             save_checkpoint(output/'last.pt',model,optimizer,scaler,step+1,run,rng,best=best,initial_variance=initial_variance,last_entry=entry,
                             counters=dict(attempts=train.attempts,failures=train.failures,by_mode=train.by_mode),skipped_updates=skipped)
+            print(f'[train] Saved checkpoint: {output/"last.pt"}; selection score={score}',flush=True)
         with (output/'history.jsonl').open('a') as stream:stream.write(json.dumps(entry,allow_nan=False)+'\n')
-        if (step+1)%10==0 or 'validation' in entry:print(json.dumps(entry,allow_nan=False),flush=True)
+        if step==initial or (step+1)%10==0 or 'validation' in entry:print(json.dumps(entry,allow_nan=False),flush=True)
     if any(v['failures']/max(1,v['attempts'])>.05 for v in train.by_mode.values()):warnings.warn('A masking mode has skip rate>5%; inspect history before interpreting this run')
     return model
 

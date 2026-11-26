@@ -111,3 +111,36 @@ def test_results_export_saves_models_without_dataset_or_previous_archive(tmp_pat
         assert (artifacts/result.name).read_bytes()==result.read_bytes()
         with zipfile.ZipFile(result) as archive:
             assert set(archive.namelist())=={'best.pt','preview/figure.png','dataset_manifest.json','dataset_audit.json','source_git_revision.json'}
+
+
+def test_notebook_command_forwards_stdout_and_stderr_before_child_exits(tmp_path,monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    import contextlib
+    import io
+    import time
+    run=getattr(package_object_jepa,'run_command',None)
+    assert callable(run), 'Live subprocess output forwarding is missing'
+    monkeypatch.chdir(tmp_path)
+    (tmp_path/'live_child.py').write_text('''import sys,time
+from pathlib import Path
+print('child ready',flush=True)
+print('child diagnostic',file=sys.stderr,flush=True)
+while not Path('release').exists(): time.sleep(.01)
+''')
+    output=io.StringIO()
+    with ThreadPoolExecutor(max_workers=1) as executor,contextlib.redirect_stdout(output):
+        task=executor.submit(run,'live_child',log_dir=tmp_path/'logs',heartbeat_seconds=.05)
+        try:
+            deadline=time.monotonic()+5
+            while 'still running' not in output.getvalue() and time.monotonic()<deadline:time.sleep(.01)
+            assert 'child ready' in output.getvalue() and 'child diagnostic' in output.getvalue()
+            assert 'still running' in output.getvalue()
+            assert not task.done(), 'Output must be visible while the child is still running'
+        finally:
+            (tmp_path/'release').touch()
+            task.result(timeout=5)
+    saved=''.join(p.read_text() for p in (tmp_path/'logs').glob('*.log'))
+    assert 'child ready' in saved and 'child diagnostic' in saved and 'still running' in saved
+    (tmp_path/'failing_child.py').write_text('raise SystemExit(7)\n')
+    with pytest.raises(subprocess.CalledProcessError) as error:run('failing_child')
+    assert error.value.returncode==7

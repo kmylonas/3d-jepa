@@ -4,6 +4,7 @@ import pytest
 from object_grid_jepa.config import GridConfig, DataConfig
 from object_grid_jepa.geometry import grid_centers, cell_ids, camera, backproject, render_depth, visibility_centers, visibility_groups, sample_surface
 from object_grid_jepa.data import make_manifest, make_mesh, generate_dataset, load_example
+from object_grid_jepa import data as data_module
 
 
 def test_fixed_grid_boundaries_and_unknown_depth():
@@ -67,3 +68,26 @@ def test_dataset_cache_roundtrip_and_refuses_different_manifest(tmp_path):
     assert item['geometry_hash']==m['objects'][0]['geometry_hash']
     with pytest.raises(ValueError,match='manifest'):
         generate_dataset(tmp_path,make_manifest(DataConfig(per_family=3,seed=99)),limit=1,views=1)
+
+
+def test_generation_reports_before_rendering_and_resumes_cached_views(tmp_path,monkeypatch,capsys):
+    import json
+    manifest=make_manifest(DataConfig(per_family=3,full_points=128,partial_points=64,image_size=16))
+    original=data_module.render_depth
+    def render(mesh,cam):
+        assert manifest['objects'][0]['id'] in capsys.readouterr().out
+        progress=json.loads((tmp_path/'generation_progress.json').read_text())
+        assert progress['completed_views']==0 and progress['total_views']==1
+        assert progress['current_view'] is not None
+        return original(mesh,cam)
+    monkeypatch.setattr(data_module,'render_depth',render)
+    generate_dataset(tmp_path,manifest,limit=1,views=1)
+    progress=json.loads((tmp_path/'generation_progress.json').read_text())
+    assert progress['phase']=='finished' and progress['completed_views']==1 and progress['generated_views']==1
+    files={p:p.read_bytes() for p in tmp_path.glob('*/*.npz')}
+    def unexpected_render(*args):raise AssertionError('Cached views must not be rendered again')
+    monkeypatch.setattr(data_module,'render_depth',unexpected_render)
+    generate_dataset(tmp_path,manifest,limit=1,views=1)
+    progress=json.loads((tmp_path/'generation_progress.json').read_text())
+    assert progress['cached_views']==1 and progress['generated_views']==0 and progress['completed_views']==1
+    assert all(p.read_bytes()==content for p,content in files.items())

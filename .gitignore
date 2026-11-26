@@ -1,0 +1,10 @@
+.venv/
+.venv-maniskill/
+.runtime-maniskill/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+dist/
+object_grid_jepa/outputs/
+artifacts/

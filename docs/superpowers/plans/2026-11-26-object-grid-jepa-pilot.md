@@ -33,9 +33,9 @@
 
 **Interfaces:** `GridConfig` fixed addresses/centers, `make_manifest` stable geometry IDs/splits; `make_mesh`, `sample_surface`, `make_camera`, `render_depth`, `backproject`, `generate_dataset`, `load_record`; atomic per-object/view NPZ cache and hashed manifest.
 
-- [ ] Write tests for watertight shape extents, disjoint reproducible splits/hashes, pixel-depth-world roundtrip, first-hit cube depth, unknown depth, grid boundaries, mixed visibility and query independence. Run and inspect expected missing-feature failures.
-- [ ] Implement deterministic shape and camera generation, lazy training and held-out caches, coverage and visibility audits, and CPU preview.
-- [ ] Run the task suite and baseline tests; inspect generated RGB/depth/full/partial/grid figures.
+- [x] Write tests for watertight shape extents, disjoint reproducible splits/hashes, pixel-depth-world roundtrip, first-hit cube depth, unknown depth, grid boundaries, mixed visibility and query independence. Run and inspect expected missing-feature failures.
+- [x] Implement deterministic shape and camera generation, lazy training and held-out caches, coverage and visibility audits, and CPU preview.
+- [x] Run the task suite and baseline tests; inspect generated RGB/depth/full/partial/grid figures.
 
 ### Task 2: Model and masking
 
@@ -43,9 +43,9 @@
 
 **Interfaces:** `JEPAConfig`, `GridJEPA.encode_context(full,partial,mask,mode)`, `target(full)`, `predict(partial)` (no full input), `update_teacher(momentum)`, `balanced_loss(pred,target,targets,surface)`, block-mask sampler with logged rejection.
 
-- [ ] Write failing tests for per-cell pooling permutation/point-padding invariance, mask leakage, fixed3D positions, all-cell inference, teacher freeze/exact EMA, independent-pointset robustness and equal per-example loss.
-- [ ] Implement point embedding, SDPA Transformer blocks, query predictor, dense full teacher, strict block/camera context paths and per-example balanced loss.
-- [ ] Run full CPU tests plus one actual-resolution forward/backward check; no learning run locally.
+- [x] Write failing tests for per-cell pooling permutation/point-padding invariance, mask leakage, fixed3D positions, all-cell inference, teacher freeze/exact EMA, independent-pointset robustness and equal per-example loss.
+- [x] Implement point embedding, SDPA Transformer blocks, query predictor, dense full teacher, strict block/camera context paths and per-example balanced loss.
+- [x] Run full CPU tests plus one actual-resolution forward/backward check; no learning run locally.
 
 ### Task 3: Colab training and assessment engine
 
@@ -53,21 +53,33 @@
 
 **Interfaces:** hardware report, safe microbatch benchmark; CLI train with smoke/full mode; atomic resumable checkpoint (model/optimizer/scaler/RNG/config/data hash/step); fixed validation and training-only per-cell means; evaluation probes/controls and object bootstrap.
 
-- [ ] Write failing tests for variable-target-count accumulation, EMA only on optimizer step, exact resume equivalence and incompatible-config/data rejection, validation ratios/collapse eligibility, and per-object aggregation/bootstrap.
-- [ ] Implement CUDA-gated workloads, adaptive microbatch without changing scientific config, deterministic train/validation manifests and paired initialization A/B, optimizer schedule/scaler, progress/checkpoints, latent metrics and frozen probes/controls.
-- [ ] Exercise tiny CPU integration via explicit verification flag and tiny grid only; full configurations remain GPU-only. Verify training/evaluation data separation.
+- [x] Write failing tests for variable-target-count accumulation, EMA only on optimizer step, exact resume equivalence and incompatible-config/data rejection, validation ratios/collapse eligibility, and per-object aggregation/bootstrap.
+- [x] Implement CUDA-gated workloads, adaptive microbatch without changing scientific config, deterministic train/validation manifests and paired initialization A/B, optimizer schedule/scaler, progress/checkpoints, latent metrics and frozen probes/controls.
+- [x] Exercise tiny CPU integration via explicit verification flag and tiny grid only; full configurations remain GPU-only. Verify training/evaluation data separation.
 
 ### Task 4: Deliver runnable notebook and documentation
 
 **Files:** `object_grid_jepa/README.md`, `notebooks/object_grid_jepa_colab.ipynb`, `tools/package_object_jepa.py`, `tests/test_delivery.py`, `object_grid_jepa/outputs/` (generated artifacts).
 
-- [ ] Write failing checks for notebook syntax and bundle completeness/safe extraction; ensure all documented CLI commands parse.
-- [ ] Notebook: upload source zip; install; hardware check; geometry preview gate; pilot generation; memory benchmark;100-step smoke; A/B5000-step runs; evaluation and downloads. Offer Google Drive only as an explicit optional user choice.
-- [ ] Include incremental results, downloadable figures, source/config hash/version reports and checkpoints, exact commands, progress explanation and limitations. No placeholder/training-success claims.
-- [ ] Run all checks, get a fresh final review, fix important findings with regression tests, package verified source, and report what ran locally versus what requires Colab.
+- [x] Write failing checks for notebook syntax and bundle completeness/safe extraction; ensure all documented CLI commands parse.
+- [x] Notebook: upload source zip; install; hardware check; geometry preview gate; pilot generation; memory benchmark;100-step smoke; A/B5000-step runs; evaluation and downloads. Offer Google Drive only as an explicit optional user choice.
+- [x] Include incremental results, downloadable figures, source/config hash/version reports and checkpoints, exact commands, progress explanation and limitations. No placeholder/training-success claims.
+- [x] Run all checks, get a fresh final review, fix important findings with regression tests, package verified source, and report what ran locally versus what requires Colab.
 
 ## Execution ledger
 
 - Initial ruling: the repository has no commits and existing examples are all untracked. Use a new `codex/object-grid-jepa-pilot` branch in place rather than transplanting or staging the user's existing examples. Only this project's new code and approved plan/spec will be committed.
 - Pre-flight: T1 GridConfig/manifest/cache -> T2 model/masks -> T3 training/evaluation -> T4 notebook. Shared definitions flow in that order; no parallel writers.
 - Existing `.venv-maniskill` is reused only for CPU verification; add rtree/pytest/scikit-learn/notebook validation dependencies without changing existing examples.
+
+## Completion evidence
+
+- Task1 complete: deterministic shapes/splits, metric first-hit camera, coverage/visibility audit and inspected cube/can/bottle previews.
+- Task2 complete: default4096-cell output `[1,4096,96]` forward/backward finite, teacher gradients absent, zero optimization steps in that correctness check.
+- Task3 complete: tiny explicit CPU verification completed2 optimizer steps, validation/checkpointing and CLI resume without duplicate history; unit replay reproduces the next optimizer update exactly. Full pilot training/evaluation remains for the user's Colab runtime, as required by AGENTS.md.
+- Task4 complete: notebook schema and Python cells validated; portable source extracted and all five CLI entry points worked; extracted bundle project tests passed. Final workspace suite:32 passed, including6 existing example tests.
+- Fresh review: `2026-11-26-object-grid-jepa-review.md`; one regression-tested fix pass addressed all P1/P2 findings: nonfinite update/scaler safety; consistent autocast; label-independent deranged context; canonical dimensions; complete caches; artificial-mask/cosine/rank/resampling audits; recoverable histories; per-mode/group diagnostics; dataset audit export; verified notebook restart. CUDA execution remains unverified locally.
+- Ruling: use the new feature branch in place in this initially unborn repository, preserving pre-existing untracked examples — no committed base existed to isolate — cost: no separate worktree, mitigated by only creating the new package/tests and narrowly staging files.
+- Ruling: increase contiguous blocks from2-4 to2-8 cells and retry cap20->64 — original audit rejected50/50 can and50/50 bottle masks; wider blocks with20 retries still rejected4/50 can masks, while64 retries rejected0/50 per anchor family — cost: larger missing regions and modest sampler overhead; the30-70% surface-hiding requirement stays fixed.
+- Evaluation budget choice: frozen probes use4 predeclared training/validation views per shape, primary test uses all24 interleaved views, and the known-shape diagnostic uses5 training objects per family with24 novel views. All are reported in results; no split or model inputs changed.
+- No pilot success, CUDA fit or geometry reconstruction is claimed before the user runs Colab. No minors are deferred from the review.

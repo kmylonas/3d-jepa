@@ -1,0 +1,204 @@
+"""Build a portable Colab notebook and a source-only zip, excluding existing examples/data."""
+import argparse
+import hashlib
+import inspect
+import json
+from pathlib import Path
+import stat
+import zipfile
+
+ROOT=Path(__file__).resolve().parents[1]
+
+
+def safe_extract(archive,destination):
+    destination=Path(destination).resolve()
+    with zipfile.ZipFile(archive) as bundle:
+        if sum(i.file_size for i in bundle.infolist())>64*2**20:raise ValueError('Source archive too large')
+        for info in bundle.infolist():
+            target=(destination/info.filename).resolve()
+            if not target.is_relative_to(destination) or stat.S_ISLNK(info.external_attr>>16):
+                raise ValueError('Unsafe archive path')
+        manifest=json.loads(bundle.read('bundle-manifest.json'))
+        if set(bundle.namelist())!=set(manifest['files'])|{'bundle-manifest.json'}:raise ValueError('Bundle file manifest differs')
+        for name,sha in manifest['files'].items():
+            if hashlib.sha256(bundle.read(name)).hexdigest()!=sha:raise ValueError('Bundle checksum differs')
+        destination.mkdir(parents=True,exist_ok=True);bundle.extractall(destination)
+
+
+def verify_source(work):
+    work=Path(work).resolve();manifest=json.loads((work/'bundle-manifest.json').read_text())
+    for name,sha in manifest['files'].items():
+        path=(work/name).resolve()
+        if not path.is_relative_to(work) or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest()!=sha:
+            raise ValueError('Extracted source checksum differs; use a fresh workspace for a different source version')
+    return work
+
+
+def initialize_source(work,upload):
+    work=Path(work).resolve()
+    if (work/'bundle-manifest.json').is_file():return verify_source(work)
+    uploaded=upload();archives=[name for name in uploaded if name.endswith('.zip')]
+    if len(archives)!=1:raise ValueError('Upload exactly the accompanying source zip')
+    safe_extract(Path(archives[0]).resolve(),work)
+    return verify_source(work)
+
+
+def build_notebook(path):
+    path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
+    cells=[]
+    def markdown(text):cells.append(dict(cell_type='markdown',metadata={},source=text.splitlines(keepends=True)))
+    def code(text):cells.append(dict(cell_type='code',metadata={},execution_count=None,outputs=[],source=text.splitlines(keepends=True)))
+    markdown('''# Object-grid JEPA: Colab pilot
+
+Run this in a **GPU runtime**, cell by cell. Upload the accompanying `object_grid_jepa_source.zip` when asked.
+This notebook generates procedural objects, checks geometry, benchmarks the detected GPU, trains a smoke model,
+then matched block-only and mixed-mask pilots. It has no geometry decoder and does not claim completion succeeds before evaluation.
+
+Bulk generation/training can take substantial time depending on the actual runtime. No particular GPU or duration is assumed.
+Checkpoints can be resumed with the same source/config/dataset. Download results before releasing the runtime, or explicitly choose Drive below.
+''')
+    code('''from google.colab import files
+from pathlib import Path
+import hashlib, inspect, json, os, stat, subprocess, sys, zipfile
+'''+inspect.getsource(safe_extract)+'\n'+inspect.getsource(verify_source)+'\n'+inspect.getsource(initialize_source)+'''
+WORK = initialize_source(Path('/content/object_grid_jepa_pilot'), files.upload)
+os.chdir(WORK)
+subprocess.run([sys.executable, '-m', 'pip', 'install', '-e', '.[dev]'], check=True)
+print('Verified source manifest:', hashlib.sha256((WORK / 'bundle-manifest.json').read_bytes()).hexdigest())
+''')
+    markdown('''## Detect hardware and run CPU-sized correctness checks
+The test suite uses small verification models. The actual pilot remains the agreed 16³ grid and 96-dimensional encoder.
+''')
+    code('''from object_grid_jepa.runtime import hardware_report
+report = hardware_report()
+print(json.dumps(report, indent=2))
+if not report['cuda']:
+    raise RuntimeError('Select Runtime → Change runtime type → GPU, then rerun.')
+subprocess.run([sys.executable, '-m', 'pytest', 'tests', '-q'], check=True)
+''')
+    markdown('''## Choose where experiment artifacts live
+The default is this temporary Colab runtime. Set `USE_DRIVE=True` only if you want to mount your own Drive for persistent checkpoints/data.
+''')
+    code('''USE_DRIVE = False
+if USE_DRIVE:
+    from google.colab import drive
+    drive.mount('/content/drive')
+    ARTIFACTS = Path('/content/drive/MyDrive/object_grid_jepa_pilot')
+else:
+    ARTIFACTS = WORK / 'artifacts'
+ARTIFACTS.mkdir(parents=True, exist_ok=True)
+DATA = ARTIFACTS / 'data'
+RUNS = ARTIFACTS / 'runs'
+def command(module, *arguments):
+    subprocess.run([sys.executable, '-m', module, *map(str, arguments)], check=True)
+''')
+    markdown('''## Inspect three objects before bulk generation
+Left: full sampled surface. Middle: one depth-derived partial view. Right: measured depth.
+The visibility slice describes grid centers, not guaranteed whole-cell emptiness.
+''')
+    code('''from IPython.display import display, Image
+command('object_grid_jepa.preview', '--output', ARTIFACTS / 'preview')
+display(Image(filename=str(ARTIFACTS / 'preview/object_examples.png')))
+display(Image(filename=str(ARTIFACTS / 'preview/visibility_example.png')))
+print((ARTIFACTS / 'preview/preview_audit.json').read_text())
+''')
+    markdown('''## Generate/cache ProceduralObjects-v0
+300 meshes split by geometry ID; 8,192 full points; calibrated 128² partial views.
+Generation is resumable: completed files are reused only under the same manifest. Training objects also get held-out-view caches for the known-shape diagnostic.
+''')
+    code("""command('object_grid_jepa.data', '--output', DATA)
+audit = json.loads((DATA / 'dataset_audit.json').read_text())
+print({key: value for key, value in audit.items() if key != 'coverage_by_object'})
+if not audit['complete'] or audit['views_below128_points']:
+    raise RuntimeError('Incomplete/invalid view cache. Inspect the dataset audit before training.')
+print('Objects with cell coverage below95%:', [x['shape_id'] for x in audit['coverage_by_object'] if x['fraction'] < .95])
+""")
+    markdown('''## Full-resolution 100-step smoke run
+Twelve training shapes, six validation shapes; the same 16³ scientific model.
+The trainer measures forward/backward CUDA memory and chooses microbatch with headroom, then accumulates to batch16.
+It saves the device/precision/memory trials in `hardware.json`. It refuses to silently reduce grid/model resolution if microbatch1 cannot fit.
+''')
+    code('''smoke = RUNS / 'smoke'
+arguments = ['--data', DATA, '--output', smoke, '--condition', 'mixed', '--steps', 100,
+             '--validate-every', 100, '--smoke']
+if (smoke / 'last.pt').exists(): arguments.append('--resume')
+command('object_grid_jepa.train', *arguments)
+print((smoke / 'hardware.json').read_text())
+print((smoke / 'history.jsonl').read_text().splitlines()[-1])
+''')
+    markdown('''## Pilot A/B
+A: block-only. B:50/50 block and camera examples. Same initial seed, model, optimizer-update budget and effective batch.
+Inspect smoke loss, variance, and mask rejection first. Low loss alone is not success.
+These are the computationally expensive cells. Checkpoints are saved every250 updates; rerun to resume.
+''')
+    code('''for condition in ['block', 'mixed']:
+    output = RUNS / condition
+    arguments = ['--data', DATA, '--output', output, '--condition', condition, '--steps', 5000, '--seed', 0]
+    if (output / 'last.pt').exists(): arguments.append('--resume')
+    command('object_grid_jepa.train', *arguments)
+''')
+    markdown('''## Inspect curves and evaluate frozen predictions
+Checkpoint selection uses fixed validation examples and a training-only coordinate-mean floor, with a collapse guard.
+No eligible `best.pt` means the run is inconclusive; do not substitute an unqualified checkpoint and claim success.
+Evaluation fits probes on training shapes, tunes on validation, and scores unseen shapes with object-clustered uncertainty.
+It also reports shuffled-context/randomized-predictor controls and a distinct known-shape/new-view diagnostic.
+''')
+    code('''import matplotlib.pyplot as plt
+figure, axes = plt.subplots(1, 3, figsize=(14, 3.5), layout='constrained')
+for condition in ['block', 'mixed']:
+    history = [json.loads(line) for line in (RUNS / condition / 'history.jsonl').read_text().splitlines()]
+    axes[0].plot([x['step'] for x in history], [x['loss'] for x in history], label=condition)
+    evaluated = [x for x in history if 'validation' in x]
+    axes[1].plot([x['step'] for x in evaluated], [x['selection_score'] if x['selection_score'] is not None else float('nan') for x in evaluated], label=condition)
+    axes[2].plot([x['step'] for x in evaluated], [x['validation']['variance'] for x in evaluated], label=condition)
+for axis, title in zip(axes, ['Training loss', 'Validation ratio (lower is better)', 'Fixed-cell cross-object variance']):
+    axis.set(title=title, xlabel='optimizer update'); axis.legend()
+figure.savefig(ARTIFACTS / 'learning_curves.png', dpi=160)
+display(figure); plt.close(figure)
+for condition in ['block', 'mixed']:
+    checkpoint = RUNS / condition / 'best.pt'
+    if not checkpoint.exists():
+        print(condition, ': no eligible checkpoint; inspect collapse/validation diagnostics.')
+        continue
+    command('object_grid_jepa.evaluate', '--data', DATA, '--checkpoint', checkpoint, '--output', RUNS / condition / 'evaluation')
+    print((RUNS / condition / 'evaluation/results.md').read_text())
+''')
+    markdown('''## Download results to return to this chat
+Includes checkpoints, histories, hardware/config manifests, figures and evaluation tables, but not the large dataset cache.
+Return this zip so we can inspect results and decide whether to repeat seeds1/2, revise masking, or train a separate decoder.
+''')
+    code('''result_zip = WORK / 'object_grid_jepa_results.zip'
+with zipfile.ZipFile(result_zip, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+    for path in ARTIFACTS.rglob('*'):
+        if path.is_file() and 'data' not in path.relative_to(ARTIFACTS).parts:
+            archive.write(path, path.relative_to(ARTIFACTS))
+    archive.write(DATA / 'manifest.json', 'dataset_manifest.json')
+    archive.write(DATA / 'dataset_audit.json', 'dataset_audit.json')
+    archive.write(WORK / 'bundle-manifest.json', 'source_bundle_manifest.json')
+files.download(str(result_zip))
+''')
+    notebook=dict(nbformat=4,nbformat_minor=5,metadata=dict(kernelspec=dict(display_name='Python3',language='python',name='python3'),
+                  accelerator='GPU',colab=dict(name='object_grid_jepa_colab.ipynb')),cells=cells)
+    for i,cell in enumerate(cells):cell['id']=f'pilot-{i:02d}'
+    path.write_text(json.dumps(notebook,indent=1)+'\n');return path
+
+
+def build_bundle(path):
+    path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
+    files=[ROOT/'pyproject.toml']
+    for directory in ['object_grid_jepa','tests','tools']:
+        files.extend(sorted((ROOT/directory).glob('*.py')))
+    files.extend(p for p in [ROOT/'object_grid_jepa/README.md',ROOT/'notebooks/object_grid_jepa_colab.ipynb',
+                 ROOT/'docs/superpowers/specs/2026-11-26-object-grid-jepa-pilot-design.md'] if p.exists())
+    manifest=dict(files={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in files})
+    with zipfile.ZipFile(path,'w',compression=zipfile.ZIP_DEFLATED) as archive:
+        for source in files:archive.write(source,source.relative_to(ROOT))
+        archive.writestr('bundle-manifest.json',json.dumps(manifest,sort_keys=True))
+    path.with_suffix('.sha256').write_text(hashlib.sha256(path.read_bytes()).hexdigest()+'\n')
+    return path
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--output',type=Path,default=ROOT/'dist')
+    args=parser.parse_args();print(build_notebook(ROOT/'notebooks/object_grid_jepa_colab.ipynb'))
+    print(build_bundle(args.output/'object_grid_jepa_source.zip'))

@@ -106,11 +106,38 @@ def run_command(module,*arguments,log_dir=None,heartbeat_seconds=15.):
     if log_dir is not None:
         directory=Path(log_dir);directory.mkdir(parents=True,exist_ok=True)
         log=(directory/f'{module}_{time.time_ns()}.log').open('w')
+    def display_line(line):
+        try:
+            entry=json.loads(line)
+            if not isinstance(entry,dict) or not {'step','loss'}.issubset(entry):return line
+            fields=[f'[train] step {entry["step"]}',f'loss {entry["loss"]:.5g}']
+            for key,label in [('surface_loss','surface'),('no_sample_loss','no-sample'),('gradient_norm','grad')]:
+                if key in entry:fields.append(f'{label} {entry[key]:.4g}')
+            if 'mask_skip_rate' in entry:fields.append(f'masks rejected {100*entry["mask_skip_rate"]:.2f}%')
+            if 'skipped_updates' in entry:fields.append(f'updates skipped {entry["skipped_updates"]}')
+            if entry.get('updated') is False:fields.append('UPDATE SKIPPED')
+            result=' | '.join(fields)+'\n'
+            if 'validation' in entry:
+                metrics=entry['validation'];ratios=[]
+                for mode in ['block','camera']:
+                    baseline=metrics['mean_'+mode]
+                    value=f'{metrics[mode]/baseline:.2f}' if baseline>1e-8 else 'n/a'
+                    ratios.append(f'{mode}/baseline {value}')
+                score=entry.get('selection_score')
+                eligibility='checkpoint ineligible' if score is None else f'selection {score:.3g} (eligible under current guard)'
+                result+=(f'[validation] step {entry["step"]} | '+ ' | '.join(ratios)
+                         +f' | variance {metrics["variance"]:.4g} | {eligibility}\n')
+            return result
+        except (ValueError,TypeError,KeyError):
+            return line  # Unexpected output remains visible verbatim.
     def emit(line):
-        print(line,end='',flush=True)
+        print(display_line(line),end='',flush=True)
         if log is not None:log.write(line);log.flush()
     command=[sys.executable,'-u','-m',module,*map(str,arguments)]
     emit(f'[{module}] starting: {" ".join(command)}\n')
+    if module=='object_grid_jepa.train':
+        emit('[train] Validation model/baseline ratios below 1 beat the mean-feature baseline. '
+             'Checkpoint eligibility alone does not establish useful features. Full diagnostics remain in the disk logs.\n')
     try:
         with subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1) as process:
             output=queue.Queue()
@@ -251,6 +278,9 @@ print((smoke / 'history.jsonl').read_text().splitlines()[-1])
     markdown('''## Pilot A/B
 A: block-only. B:50/50 block and camera examples. Same initial seed, model, optimizer-update budget and effective batch.
 Inspect smoke loss, variance, and mask rejection first. Low loss alone is not success.
+Console output is compact; full batch diagnostics remain in `history.jsonl` and `ARTIFACTS/logs`.
+At validation, **block/baseline** and **camera/baseline** compare model error with a per-location mean-feature predictor:
+below1 is better, above1 is worse. Watch the variance/eligibility guard too; a checkpoint can be eligible while worse than baseline.
 These are the computationally expensive cells. Checkpoints are saved every250 updates; rerun to resume.
 ''')
     code('''for condition in ['block', 'mixed']:

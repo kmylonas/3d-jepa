@@ -56,6 +56,16 @@ memory trials, updates/losses, validation and checkpoint saves. Interrupting
 a command stops its child process. Keep the runtime alive to retain cached
 data; resetting it discards the temporary dataset.
 
+The notebook displays compact training summaries, preserving full JSON records
+in the disk logs and `history.jsonl`. Validation shows separate block/baseline
+and camera/baseline error ratios: below1 beats the training-only per-location
+mean-feature predictor, above1 is worse. Variance and checkpoint eligibility
+are shown separately; eligibility alone does not establish useful completion.
+This formatting is in the notebook subprocess wrapper and does not change the
+model, loss, optimizer, masking or checkpoint source hash. An already-running
+cell continues using its existing display code; keep it running rather than
+interrupting solely to change formatting.
+
 ## What is implemented
 
 - 300 generated opaque watertight objects: boxes/cubes, plain can-like cylinders,

@@ -149,3 +149,22 @@ while not Path('release').exists(): time.sleep(.01)
     (tmp_path/'failing_child.py').write_text('raise SystemExit(7)\n')
     with pytest.raises(subprocess.CalledProcessError) as error:run('failing_child')
     assert error.value.returncode==7
+
+
+def test_training_console_is_compact_but_disk_log_keeps_complete_record(tmp_path,monkeypatch,capsys):
+    monkeypatch.chdir(tmp_path)
+    record=dict(step=250,loss=.03,surface_loss=.026,no_sample_loss=.034,gradient_norm=.05,
+                updated=True,skipped_updates=0,mask_skip_rate=.001,
+                block_surface_fractions=[.4]*16,block_volume_cells=[300]*16,
+                validation=dict(block=.03,mean_block=.003,camera=.06,mean_camera=.002,variance=.0009),
+                selection_score=20.)
+    raw=json.dumps(record)
+    (tmp_path/'training_child.py').write_text('print('+repr(raw)+',flush=True)\n')
+    package_object_jepa.run_command('training_child',log_dir=tmp_path/'logs')
+    screen=capsys.readouterr().out
+    assert 'block_surface_fractions' not in screen and 'block_volume_cells' not in screen
+    assert 'step 250' in screen and 'loss 0.03' in screen
+    assert 'block/baseline 10.00' in screen and 'camera/baseline 30.00' in screen
+    assert 'variance 0.0009' in screen
+    saved=''.join(p.read_text() for p in (tmp_path/'logs').glob('*.log'))
+    assert raw in saved

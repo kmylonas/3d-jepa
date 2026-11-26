@@ -7,7 +7,7 @@ from object_grid_jepa.config import GridConfig,ModelConfig
 from object_grid_jepa.model import GridJEPA
 from object_grid_jepa.train import optimizer_step,save_checkpoint,load_checkpoint,seed_all,validation_score,reconcile_history
 from object_grid_jepa.evaluate import object_mean,object_bootstrap,donor_map,canonical_dimensions,required_views,latent_metrics,representation_stats
-from object_grid_jepa.runtime import hardware_report
+from object_grid_jepa.runtime import hardware_report,autocast_context
 
 
 def tiny():return ModelConfig(grid=GridConfig(size=4),width=24,depth=1,predictor_width=24,predictor_depth=1)
@@ -105,3 +105,26 @@ def test_object_weighted_metrics_and_cluster_bootstrap():
 def test_cpu_runtime_report_does_not_claim_cuda():
     report=hardware_report()
     assert 'cuda' in report and 'torch' in report
+
+
+@pytest.mark.parametrize('capability,native_supported,expected',[
+    ((7,5),False,'fp16'),
+    ((8,0),True,'bf16'),
+    ((8,0),False,'fp16'),
+])
+def test_report_and_autocast_agree_on_native_gpu_precision(monkeypatch,capability,native_supported,expected):
+    import contextlib
+    monkeypatch.setattr(torch.cuda,'is_available',lambda:True)
+    monkeypatch.setattr(torch.cuda,'mem_get_info',lambda:(8*2**30,16*2**30))
+    monkeypatch.setattr(torch.cuda,'get_device_name',lambda:'test GPU')
+    monkeypatch.setattr(torch.cuda,'get_device_capability',lambda *args:capability)
+    # Newer PyTorch defaults to permitting BF16 emulation, including on a T4.
+    monkeypatch.setattr(torch.cuda,'is_bf16_supported',lambda including_emulation=True:including_emulation or native_supported)
+    assert hardware_report()['precision']==expected
+    selected=[]
+    @contextlib.contextmanager
+    def autocast(device_type,*,dtype,enabled):
+        selected.append((device_type,dtype,enabled));yield
+    monkeypatch.setattr(torch,'autocast',autocast)
+    with autocast_context('cuda'):pass
+    assert selected==[('cuda',torch.bfloat16 if expected=='bf16' else torch.float16,True)]

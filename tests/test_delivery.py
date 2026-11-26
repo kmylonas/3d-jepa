@@ -123,6 +123,7 @@ def test_notebook_command_forwards_stdout_and_stderr_before_child_exits(tmp_path
     monkeypatch.chdir(tmp_path)
     (tmp_path/'live_child.py').write_text('''import sys,time
 from pathlib import Path
+time.sleep(.2)  # A child may take longer to start than one heartbeat interval.
 print('child ready',flush=True)
 print('child diagnostic',file=sys.stderr,flush=True)
 while not Path('release').exists(): time.sleep(.01)
@@ -131,8 +132,12 @@ while not Path('release').exists(): time.sleep(.01)
     with ThreadPoolExecutor(max_workers=1) as executor,contextlib.redirect_stdout(output):
         task=executor.submit(run,'live_child',log_dir=tmp_path/'logs',heartbeat_seconds=.05)
         try:
-            deadline=time.monotonic()+5
-            while 'still running' not in output.getvalue() and time.monotonic()<deadline:time.sleep(.01)
+            deadline=time.monotonic()+30
+            required=['child ready','child diagnostic','still running']
+            # Heartbeats can arrive before the Python child finishes starting.
+            # Wait for all events; their ordering is deliberately unconstrained.
+            while not all(marker in output.getvalue() for marker in required) and time.monotonic()<deadline:
+                time.sleep(.01)
             assert 'child ready' in output.getvalue() and 'child diagnostic' in output.getvalue()
             assert 'still running' in output.getvalue()
             assert not task.done(), 'Output must be visible while the child is still running'

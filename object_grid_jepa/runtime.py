@@ -6,13 +6,23 @@ import platform
 import torch
 
 
+def cuda_precision():
+    """Select native BF16 only; newer PyTorch may report emulated BF16 on a T4."""
+    if torch.cuda.get_device_capability()[0]<8:return 'fp16'
+    try:supported=torch.cuda.is_bf16_supported(including_emulation=False)
+    except TypeError:
+        # Older supported PyTorch releases have no including_emulation argument.
+        supported=torch.cuda.is_bf16_supported()
+    return 'bf16' if supported else 'fp16'
+
+
 def hardware_report():
     report=dict(python=platform.python_version(),torch=torch.__version__,cuda=torch.cuda.is_available(),
                 versions={name:importlib.metadata.version(name) for name in ['numpy','trimesh','rtree','matplotlib','scikit-learn']})
     if report['cuda']:
         free,total=torch.cuda.mem_get_info()
         report.update(gpu=torch.cuda.get_device_name(),free_vram_gib=free/2**30,total_vram_gib=total/2**30,
-                      precision='bf16' if torch.cuda.is_bf16_supported() else 'fp16')
+                      compute_capability=list(torch.cuda.get_device_capability()),precision=cuda_precision())
     else:report.update(gpu=None,precision='float32')
     return report
 
@@ -23,7 +33,7 @@ def precision_dtype(report):
 
 def autocast_context(device):
     device=torch.device(device)
-    dtype=torch.bfloat16 if device.type=='cuda' and torch.cuda.is_bf16_supported() else torch.float16
+    dtype=precision_dtype(dict(precision=cuda_precision())) if device.type=='cuda' else torch.float32
     return torch.autocast(device.type,dtype=dtype,enabled=device.type=='cuda')
 
 

@@ -1,10 +1,11 @@
-"""Build a portable Colab notebook and a source-only zip, excluding existing examples/data."""
+"""Build the GitHub-backed Colab notebook and an optional source-only archive."""
 import argparse
 import hashlib
 import inspect
 import json
 from pathlib import Path
 import stat
+import subprocess
 import zipfile
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -43,6 +44,28 @@ def initialize_source(work,upload):
     return verify_source(work)
 
 
+def initialize_git_source(work,repository,ref):
+    """Clone once; restarts retain the recorded commit and reject edited source."""
+    work=Path(work).resolve()
+    if not (work/'.git').is_dir():
+        if work.exists() and any(work.iterdir()):
+            raise ValueError('Source directory is not a Git repository; choose a fresh directory')
+        subprocess.run(['git','clone','--no-checkout',repository,str(work)],check=True)
+        subprocess.run(['git','-C',str(work),'checkout','--detach',ref],check=True)
+    def git(*arguments):
+        return subprocess.check_output(['git','-C',str(work),*arguments],text=True).strip()
+    if git('remote','get-url','origin')!=repository:
+        raise ValueError('Existing source belongs to a different repository; choose a fresh directory')
+    if git('status','--porcelain','--untracked-files=no'):
+        raise ValueError('Tracked source was modified; restore it or choose a fresh directory')
+    metadata=dict(repository=repository,requested_ref=ref,commit=git('rev-parse','HEAD'))
+    record=work/'source_git_revision.json'
+    if record.exists() and json.loads(record.read_text())!=metadata:
+        raise ValueError('Source revision differs from the recorded run; choose a fresh directory')
+    record.write_text(json.dumps(metadata,indent=2)+'\n')
+    return work
+
+
 def build_notebook(path):
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
     cells=[]
@@ -50,7 +73,8 @@ def build_notebook(path):
     def code(text):cells.append(dict(cell_type='code',metadata={},execution_count=None,outputs=[],source=text.splitlines(keepends=True)))
     markdown('''# Object-grid JEPA: Colab pilot
 
-Run this in a **GPU runtime**, cell by cell. Upload the accompanying `object_grid_jepa_source.zip` when asked.
+Run this in a **GPU runtime**, cell by cell. The first cell fetches the code from `https://github.com/kmylonas/3d-jepa`.
+No source ZIP upload is needed. It records the exact Git commit; restarting the kernel reuses that checkout.
 This notebook generates procedural objects, checks geometry, benchmarks the detected GPU, trains a smoke model,
 then matched block-only and mixed-mask pilots. It has no geometry decoder and does not claim completion succeeds before evaluation.
 
@@ -59,12 +83,15 @@ Checkpoints can be resumed with the same source/config/dataset. Download results
 ''')
     code('''from google.colab import files
 from pathlib import Path
-import hashlib, inspect, json, os, stat, subprocess, sys, zipfile
-'''+inspect.getsource(safe_extract)+'\n'+inspect.getsource(verify_source)+'\n'+inspect.getsource(initialize_source)+'''
-WORK = initialize_source(Path('/content/object_grid_jepa_pilot'), files.upload)
+import json, os, subprocess, sys, zipfile
+'''+inspect.getsource(initialize_git_source)+'''
+REPOSITORY = 'https://github.com/kmylonas/3d-jepa.git'
+SOURCE_REF = 'main'  # Clone once; existing sessions retain their recorded commit.
+WORK = initialize_git_source(Path('/content/3d-jepa'), REPOSITORY, SOURCE_REF)
 os.chdir(WORK)
+if str(WORK) not in sys.path: sys.path.insert(0, str(WORK))
 subprocess.run([sys.executable, '-m', 'pip', 'install', '-e', '.[dev]'], check=True)
-print('Verified source manifest:', hashlib.sha256((WORK / 'bundle-manifest.json').read_bytes()).hexdigest())
+print('Source revision:', (WORK / 'source_git_revision.json').read_text())
 ''')
     markdown('''## Detect hardware and run CPU-sized correctness checks
 The test suite uses small verification models. The actual pilot remains the agreed 16³ grid and 96-dimensional encoder.
@@ -174,7 +201,7 @@ with zipfile.ZipFile(result_zip, 'w', compression=zipfile.ZIP_DEFLATED) as archi
             archive.write(path, path.relative_to(ARTIFACTS))
     archive.write(DATA / 'manifest.json', 'dataset_manifest.json')
     archive.write(DATA / 'dataset_audit.json', 'dataset_audit.json')
-    archive.write(WORK / 'bundle-manifest.json', 'source_bundle_manifest.json')
+    archive.write(WORK / 'source_git_revision.json', 'source_git_revision.json')
 files.download(str(result_zip))
 ''')
     notebook=dict(nbformat=4,nbformat_minor=5,metadata=dict(kernelspec=dict(display_name='Python3',language='python',name='python3'),

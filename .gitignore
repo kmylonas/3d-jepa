@@ -1,4 +1,6 @@
 .venv/
+.venv-*/
+venv/
 .venv-maniskill/
 .runtime-maniskill/
 __pycache__/
@@ -8,3 +10,21 @@ __pycache__/
 dist/
 object_grid_jepa/outputs/
 artifacts/
+.DS_Store
+.ipynb_checkpoints/
+.env
+.env.*
+!.env.example
+build/
+*.log
+*.pt
+*.pth
+*.ckpt
+source_git_revision.json
+object_grid_jepa_results.zip
+
+# Generated artifacts from the earlier local experiments.
+maniskill_preview/outputs/
+maniskill_preview/focused_outputs/
+prototype/outputs/
+camera_basics/outputs/

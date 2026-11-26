@@ -7,15 +7,15 @@ Point-JEPA and SR-JEPA. It is not a reproduction of any one paper.
 
 ## Start in Colab
 
-1. Open `notebooks/object_grid_jepa_colab.ipynb` in Google Colab and select a GPU runtime.
-2. Run the first cell and upload `dist/object_grid_jepa_source.zip` when prompted.
+1. [Open the notebook in Colab](https://colab.research.google.com/github/kmylonas/3d-jepa/blob/main/notebooks/object_grid_jepa_colab.ipynb) and select a GPU runtime.
+2. Run the first cell. It clones `https://github.com/kmylonas/3d-jepa.git` and installs the code; no ZIP upload is needed.
 3. Run the notebook cell by cell: tests, hardware report, three-object preview,
    generated dataset, measured microbatch,100-step smoke, then A/B training.
 4. Inspect rejection rates, target-group losses, fixed-cell variance and validation
    ratios. The subsequent evaluation reports controls and object-clustered intervals.
 5. Download `object_grid_jepa_results.zip` using the final cell and return it to
    this chat. It contains checkpoints, source/data manifests, coverage audit,
-   histories, hardware/config reports, plots and evaluation tables.
+   histories, hardware/config reports, plots, evaluation tables and the exact source Git commit.
 
 The notebook detects GPU model, free/total VRAM and precision. It tries measured
 forward/backward microbatches with headroom and accumulates to effective batch16.
@@ -27,9 +27,11 @@ or representation-learning success.
 Colab storage is temporary. The notebook offers `USE_DRIVE=True` as an explicit
 optional choice for persistent data/checkpoints. Resume uses the same source,
 scientific config and data manifest; mismatches are rejected. After a kernel
-restart with extracted source present, rerun setup: it verifies/reuses the
-source instead of requiring another upload. On a new runtime, upload the same
-source archive and choose the same persistent artifact location.
+restart, rerun setup: it checks and reuses the same Git checkout without pulling
+new code into an existing run. Edited tracked source is rejected. On a new
+runtime, set `SOURCE_REF` to the commit recorded in `source_git_revision.json`
+and choose the same persistent artifact location. `SOURCE_REF` accepts a branch,
+tag or full commit SHA on the initial clone.
 
 ## What is implemented
 
@@ -79,10 +81,10 @@ python -m object_grid_jepa.runtime
 python tools/package_object_jepa.py
 ```
 
-The source builder whitelists this project's source, tests, notebook and design;
+The optional source archive builder whitelists this project's source, tests, notebook and design;
 it excludes other workspace examples, local environments, datasets and weights.
 The zip includes file checksums and a sidecar SHA256. Upload extraction validates
-checksums, paths and size before writing into its task directory.
+checksums, paths and size. The GitHub-backed notebook does not require this archive.
 
 GPU commands after setup:
 

@@ -10,7 +10,7 @@ import time
 import numpy as np
 import torch
 
-from ..config import GridConfig
+from ..config import GridConfig,digest
 from ..data import atomic_json
 from ..runtime import hardware_report
 from ..train import reconcile_history
@@ -18,7 +18,7 @@ from ..decoding.config import DecoderConfig
 from ..decoding.model import LocalOccupancyDecoder
 from ..decoding.train import decoder_step,validate_decoder,save_checkpoint,load_checkpoint,_batch
 from .cache import Records
-from .common import ARMS,source_hash,state_hash,extraction_signature
+from .common import ARMS,source_hash,state_hash,extraction_signature,file_sha256
 
 
 def train_decoders(cache,output,config=DecoderConfig(),verification=False):
@@ -56,6 +56,8 @@ def train_decoders(cache,output,config=DecoderConfig(),verification=False):
                 metrics=validate_decoder(model,validation,config.query_chunk);entry['validation']=metrics
                 if metrics['bce']<best:
                     best=metrics['bce'];save_checkpoint(folder/'best.pt',model,optimizer,rng,step+1,run,best=best,last_entry=entry)
+                    atomic_json(folder/'selection.json',dict(step=step+1,validation_bce=best,run_hash=digest(run),
+                                checkpoint_sha256=file_sha256(folder/'best.pt')))
                 save_checkpoint(folder/'last.pt',model,optimizer,rng,step+1,run,best=best,last_entry=entry)
                 print(f'[comparison validation] {arm} step {step+1}: full-cloud BCE={metrics["bce"]:.5f}, IoU={metrics["sampled_query_iou"]:.3f}',flush=True)
             with (folder/'history.jsonl').open('a') as f:f.write(json.dumps(entry,allow_nan=False)+'\n')

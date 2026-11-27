@@ -56,3 +56,9 @@ assessment requires a detected CUDA runtime; precision adapts to the hardware.
 Local verification uses tiny4³ models, two decoder steps and8³ assessment only.
 
 Rebuild notebook: `python -m tools.build_encoder_comparison_notebook`.
+
+Validation selection is bound to a per-head checkpoint digest, selected step and
+validation minimum. Each saved case carries its protocol hash and a digest of
+metrics plus artifact fingerprints; foreign or edited cases are recomputed.
+Absolute full/hidden F-scores are in results.json; the displayed report currently
+shows their paired gains. Showing absolute F-scores in the Markdown table is deferred.

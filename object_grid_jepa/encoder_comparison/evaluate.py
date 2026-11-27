@@ -58,6 +58,17 @@ def complete(output,key,rows,figure_needed):
     return set(saved)==expected and all((Path(output)/n).is_file() and (Path(output)/n).stat().st_size>0 and file_sha256(Path(output)/n)==saved[n] for n in expected)
 
 
+
+def read_case(path,protocol_hash):
+    try:
+        payload=json.loads(Path(path).read_text())
+        if (not isinstance(payload,dict) or payload.get('protocol_hash')!=protocol_hash or
+            not isinstance(payload.get('rows'),list) or not all(isinstance(r,dict) for r in payload['rows']) or
+            payload.get('rows_hash')!=digest(payload['rows'])):return []
+        return payload['rows']
+    except (OSError,ValueError):return []
+
+
 def write_report(output,report):
     atomic_json(output/'results.json',report)
     text=['# Matched trained versus random frozen encoder','',
@@ -105,6 +116,14 @@ def evaluate_comparison(data,checkpoint,cache,runs,output,config=DecoderConfig()
         state=torch.load(runs/arm/'best.pt',map_location='cpu',weights_only=False);run=state['run']
         last=torch.load(runs/arm/'last.pt',map_location='cpu',weights_only=False)
         if last['run']!=run or last['step']!=run['config']['steps'] or not 0<state['step']<=last['step']:raise ValueError('Both matched decoder runs must be complete')
+        try:selection=json.loads((runs/arm/'selection.json').read_text())
+        except (OSError,ValueError):raise ValueError('Missing/invalid decoder validation-selection record') from None
+        selected_bce=state.get('last_entry',{}).get('validation',{}).get('bce')
+        if (not isinstance(selected_bce,(int,float)) or not np.isfinite(selected_bce) or
+            selected_bce!=state['best'] or selected_bce!=last['best'] or selection.get('validation_bce')!=selected_bce or
+            selection.get('step')!=state['step'] or selection.get('run_hash')!=digest(run) or
+            selection.get('checkpoint_sha256')!=file_sha256(runs/arm/'best.pt')):
+            raise ValueError('Decoder validation-selection checkpoint identity/minimum differs')
         expected=dict(arm=arm,encoder_pretrained=arm=='jepa',encoder_finetuned=False,predictor_used=False,encoder_hash=meta['encoder_hashes'][arm],
                       reference_checkpoint_sha256=meta['checkpoint_sha256'],data_hash=meta['data_hash'],source_hash=source_hash(),
                       cache_hash=meta['hash'],cache_content_hash=records[arm].content_hash,supervision_hash=records[arm].supervision_hash,
@@ -142,7 +161,7 @@ def evaluate_comparison(data,checkpoint,cache,runs,output,config=DecoderConfig()
         for view in views:
             key=f'{obj["id"]}_{view["id"]}';target=output/'cases'/f'{key}.json';figure_needed=obj['id'] in selected and view==views[0]
             if target.exists():
-                saved=json.loads(target.read_text())
+                saved=read_case(target,protocol['hash'])
                 if (len(saved)==4 and {(r['arm'],r['input_mode']) for r in saved}=={(a,m) for a in ARMS for m in MODES} and
                     all(r['object_id']==obj['id'] and r['view_id']==view['id'] for r in saved) and complete(output,key,saved,figure_needed)):
                     rows+=saved;print(f'[comparison assess] Reused {key}',flush=True);continue
@@ -165,7 +184,8 @@ def evaluate_comparison(data,checkpoint,cache,runs,output,config=DecoderConfig()
             if figure_needed:
                 from .visualize import render_comparison
                 render_comparison(truth_mesh,meshes,camera,output/'figures',key,obj['id'])
-            group[0]['artifacts']=artifacts(output,key,group,figure_needed);atomic_json(target,group);rows+=group
+            group[0]['artifacts']=artifacts(output,key,group,figure_needed)
+            atomic_json(target,dict(protocol_hash=protocol['hash'],rows=group,rows_hash=digest(group)));rows+=group
     with (output/'cases.jsonl').open('w') as f:
         for row in rows:f.write(json.dumps(row,allow_nan=False)+'\n')
     arms={a:summarize([dict(r,condition=r['input_mode']) for r in rows if r['arm']==a]) for a in ARMS}

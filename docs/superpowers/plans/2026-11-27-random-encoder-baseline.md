@@ -50,9 +50,9 @@ Interfaces: paired_gains(rows), evaluate_comparison, render_comparison.
 Files: tools/build_encoder_comparison_notebook.py, notebooks/object_grid_jepa_encoder_comparison_colab.ipynb,
 encoder_comparison/README.md, README.md, tools/package_object_jepa.py; tests/test_encoder_comparison_delivery.py.
 
-- [ ] Write/run failing notebook/source/compatibility tests.
-- [ ] Build separate matched Colab workflow, detected hardware, archives, two cache/train/eval arms, curves/export.
-- [ ] Full tests, notebook AST/schema, source bundle and immutable-source checks; Expected pass.
+- [x] Write/run failing notebook/source/compatibility tests.
+- [x] Build separate matched Colab workflow, detected hardware, archives, two cache/train/eval arms, curves/export.
+- [x] Full tests, notebook AST/schema, source bundle and immutable-source checks; Expected pass.
 - [ ] One fresh whole-branch review; regression-test Important fixes; push main and verify fresh remote clone/notebook.
 
 ## Execution ledger
@@ -67,3 +67,18 @@ encoder_comparison/README.md, README.md, tools/package_object_jepa.py; tests/tes
   object means, undefined pairs, missing/duplicate pair rejection, same-case
   full/partial assessment and checksum regeneration. Tiny plots inspected;
   no scientific quality claim from two-update fixtures. Full suite85 passed.
+- Task3: notebook AST/schema and source archive tests pass. Full suite88 passed;
+  pip check clean. Actual final JEPA step5000/original seed0 inspected without a
+  scientific forward; fresh random Encoder state exactly matches original initialization.
+  All previous source-bound Python remains byte-identical to6680d28.
+- Final review: one fresh gpt-6.2-astra reviewer; two Important findings fixed in
+  one regression-tested pass. A selection manifest binds best.pt bytes/step/BCE
+  to the completed run minimum. Case envelopes bind protocol plus metrics and
+  artifact digests, rejecting foreign/edited reused results. Three regression
+  cases observed RED→GREEN; full suite88 passed.
+- Final: minor (deferred): absolute full/hidden F-scores are available in JSON;
+  the displayed Markdown reports their gains but not their absolute values.
+- Final: Ruling: scientific effect size and GPU runtime are left for the user's
+  Colab run under the compute constraint. Cost: pipeline correctness only locally.
+- Final: Ruling: keep the approved one-initialization pilot. Object-bootstrap
+  intervals are conditional on that seed; cross-seed variation remains unmeasured.

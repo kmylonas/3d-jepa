@@ -50,3 +50,38 @@ def test_tiny_matched_evaluation_has_both_arms_inputs_and_integrity_resume(tmp_p
     state=torch.load(runs/'random'/'best.pt',weights_only=False);state['run']['batch_seed']+=1;torch.save(state,runs/'random'/'best.pt')
     with pytest.raises(ValueError,match='matched|schedule|configuration'):
         evaluate.evaluate_comparison(data,checkpoint,root,runs,tmp_path/'bad',cfg,verification=True)
+
+
+def test_inferior_checkpoint_cannot_replace_validation_selected_head(tmp_path,comparison_inputs):
+    evaluate=module()
+    from object_grid_jepa.encoder_comparison import cache,train
+    import torch
+    data,_,checkpoint=comparison_inputs;cfg=small_config();root=tmp_path/'cache';runs=tmp_path/'runs'
+    cache.prepare_cache(data,checkpoint,root,cfg,verification=True);train.train_decoders(root,runs,cfg,verification=True)
+    bad=torch.load(runs/'random'/'last.pt',weights_only=False)
+    bad['last_entry']['validation']['bce']=bad['best']+.1
+    torch.save(bad,runs/'random'/'best.pt')
+    with pytest.raises(ValueError,match='select|validation|minimum'):
+        evaluate.evaluate_comparison(data,checkpoint,root,runs,tmp_path/'evaluation',cfg,verification=True)
+
+
+@pytest.mark.parametrize('foreign_protocol',[False,True])
+def test_changed_or_foreign_case_metrics_are_recomputed(tmp_path,comparison_inputs,foreign_protocol):
+    evaluate=module()
+    from object_grid_jepa.encoder_comparison import cache,train
+    from object_grid_jepa.config import digest
+    data,_,checkpoint=comparison_inputs;cfg=small_config();root=tmp_path/'cache';runs=tmp_path/'runs';output=tmp_path/'evaluation'
+    cache.prepare_cache(data,checkpoint,root,cfg,verification=True);train.train_decoders(root,runs,cfg,verification=True)
+    evaluate.evaluate_comparison(data,checkpoint,root,runs,output,cfg,verification=True)
+    target=next((output/'cases').glob('*.json'));payload=json.loads(target.read_text())
+    rows=payload['rows'] if isinstance(payload,dict) else payload
+    original=rows[0]['surface_mean_mm'];rows[0]['surface_mean_mm']+=100
+    if foreign_protocol:
+        if isinstance(payload,dict):
+            payload['protocol_hash']='different-evaluation-protocol';payload['rows_hash']=digest(rows)
+        else:rows[0]['protocol_hash']='different-evaluation-protocol'
+        (output/'protocol.json').unlink()
+    target.write_text(json.dumps(payload))
+    evaluate.evaluate_comparison(data,checkpoint,root,runs,output,cfg,verification=True)
+    repaired=json.loads(target.read_text());repaired_rows=repaired['rows'] if isinstance(repaired,dict) else repaired
+    assert repaired_rows[0]['surface_mean_mm']==original

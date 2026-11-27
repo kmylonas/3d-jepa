@@ -89,3 +89,25 @@ def test_stale_feature_extraction_source_is_refused_even_before_new_training(tmp
     cache.prepare_cache(data,checkpoint,root,small_config(),verification=True)
     monkeypatch.setattr(cache,'source_hash',lambda:'changed-feature-implementation')
     with pytest.raises(ValueError,match='source|differs'):cache.Records(root,'train')
+
+
+def test_same_resolved_source_commit_resumes_with_pinned_sha_without_rewriting_provenance(tmp_path):
+    common,_,_=modules();persist=getattr(common,'persist_source_revision',None)
+    assert callable(persist),'Resolved source identity guard is missing'
+    record=tmp_path/'drive/source_git_revision.json'
+    original=dict(repository='https://github.com/kmylonas/3d-jepa.git',commit='a'*40,requested_ref='main')
+    persist(original,record);before=record.read_bytes()
+    persist(dict(original,requested_ref='a'*40),record)
+    assert record.read_bytes()==before
+    with pytest.raises(ValueError,match='source|revision|commit'):
+        persist(dict(original,commit='b'*40),record)
+    assert record.read_bytes()==before
+
+
+def test_incomplete_mixed_run_is_not_accepted_as_final_student(mini_inputs):
+    common,_,_=modules();_,manifest,checkpoint=mini_inputs
+    state=torch.load(checkpoint,weights_only=False)
+    state['run'].update(steps=5000,verification_only=False);state['step']=4750
+    torch.save(state,checkpoint)
+    with pytest.raises(ValueError,match='final|complete|budget'):
+        common.load_student(checkpoint,manifest['hash'],'cpu',verification=False)

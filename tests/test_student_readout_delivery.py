@@ -43,3 +43,13 @@ def test_bundle_contains_student_modules_and_notebook(tmp_path):
         assert 'object_grid_jepa/student_readout/README.md' in names
         assert 'notebooks/object_grid_jepa_student_readout_colab.ipynb' in names
         assert not any('/outputs/' in name or '/artifacts/' in name for name in names)
+
+
+def test_pinning_existing_checkout_to_its_same_sha_preserves_local_ref(tmp_path):
+    path=ROOT/'tools/build_student_readout_notebook.py'
+    spec=importlib.util.spec_from_file_location('student_builder',path);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    resolve=getattr(module,'checkout_ref',None)
+    assert callable(resolve),'Same-commit local checkout replay is missing'
+    (tmp_path/'source_git_revision.json').write_text('{"commit":"same-sha","requested_ref":"main"}')
+    assert resolve(tmp_path,'same-sha')=='main'
+    assert resolve(tmp_path,'different-sha')=='different-sha'

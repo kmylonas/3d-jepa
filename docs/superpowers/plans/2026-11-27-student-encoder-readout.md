@@ -54,9 +54,9 @@ Interfaces: evaluate_decoder(data,checkpoint,cache,decoder_checkpoint,output,con
 Files: tools/build_student_readout_notebook.py, notebooks/object_grid_jepa_student_readout_colab.ipynb,
 student_readout/README.md, README.md, tools/package_object_jepa.py, tests/test_student_readout_delivery.py.
 
-- [ ] Write/run failing notebook, archive and legacy-source compatibility tests.
-- [ ] Build separate checkout/Drive paths, restore final weights, cache/train/eval/export with live logs.
-- [ ] Full tests, notebook AST/schema and portable bundle; Expected pass, no original Python changes.
+- [x] Write/run failing notebook, archive and legacy-source compatibility tests.
+- [x] Build separate checkout/Drive paths, restore final weights, cache/train/eval/export with live logs.
+- [x] Full tests, notebook AST/schema and portable bundle; Expected pass, no original Python changes.
 - [ ] One fresh review; regression-test Important fixes; push main, verify remote fresh clone and notebook.
 
 ## Execution ledger
@@ -72,3 +72,21 @@ student_readout/README.md, README.md, tools/package_object_jepa.py, tests/test_s
   Renderer inspected with explicitly synthetic mesh perturbation: blue edges and
   orange samples both legible, front/back solid views and shared bounds preserved.
   Existing source hash checks remain exact. Full suite69 passed.
+
+- Task3 verification: notebook AST/schema and portable source bundle76 tests pass;
+  pip check clean. Actual mixed/last.pt loads with completed step5000. Every prior
+  root JEPA and decoding Python file remains byte-identical to12cfd49.
+- Final review: one fresh gpt-6.2-astra reviewer. Four Important findings fixed
+  in one pass with observed RED→GREEN regressions: resolved SHA resume in Drive
+  and an existing checkout, final run budget check, full/partial extraction
+  signature equality, SHA256 artifact verification on completed-case reuse.
+  Full suite76 passed; no scientific GPU run performed locally.
+- Final: minor (deferred): restore adapter requires both mixed/best.pt and
+  mixed/last.pt in the original results ZIP; only last.pt supplies encoder
+  features. The user's original ZIP includes both. Last-only repacking support
+  is not part of this delivery.
+- Final: Ruling: dense-grid partial encoding remains the documented experiment
+  choice; no-sample tokens use zero content plus position. Cost: this differs
+  from the JEPA observed-token context and includes full-to-partial shift.
+- Final: Ruling: scientific geometry quality and full GPU performance require
+  the user's Colab run. Cost: local tests establish pipeline correctness only.

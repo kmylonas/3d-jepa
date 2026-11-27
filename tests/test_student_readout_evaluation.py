@@ -56,5 +56,41 @@ def test_positive_reconstruction_requires_mesh_deliverables_on_resume(tmp_path):
     check=getattr(evaluate,'case_complete',None);assert callable(check)
     assert not check(tmp_path,'box_eval_00',[case],False)
     (tmp_path/'meshes').mkdir();(tmp_path/'meshes/box_eval_00_student_partial.ply').write_bytes(b'ply\nmesh')
+    case['artifacts']=evaluate.record_artifacts(tmp_path,'box_eval_00',[case],False)
     assert check(tmp_path,'box_eval_00',[case],False)
     assert not check(tmp_path,'box_eval_00',[case],True)
+
+
+def test_evaluation_rejects_runtime_precision_different_from_full_feature_cache(tmp_path,mini_inputs,monkeypatch):
+    evaluate=evaluation()
+    from object_grid_jepa.student_readout import cache,train
+    data,_,checkpoint=mini_inputs;cfg=small_config();root=tmp_path/'cache';run=tmp_path/'run'
+    cache.prepare_cache(data,checkpoint,root,cfg,verification=True)
+    train.train_decoder(root,run,cfg,verification=True)
+    monkeypatch.setattr(evaluate,'extraction_signature',lambda device:{'precision':'different-from-cache'})
+    with pytest.raises(ValueError,match='precision|runtime|extraction'):
+        evaluate.evaluate_decoder(data,checkpoint,root,run/'best.pt',tmp_path/'new_evaluation',cfg,verification=True)
+
+
+def test_corrupt_present_figures_and_meshes_are_not_treated_as_completed(tmp_path):
+    evaluate=evaluation()
+    (tmp_path/'meshes').mkdir();(tmp_path/'figures').mkdir()
+    rows=[dict(condition=mode,status='ok') for mode in ['student_full','student_partial']]
+    for row in rows:
+        (tmp_path/'meshes'/f'object_eval_00_{row["condition"]}.ply').write_bytes(b'not mesh')
+        (tmp_path/'figures'/f'object_eval_00_{row["condition"]}.png').write_bytes(b'')
+    assert not evaluate.case_complete(tmp_path,'object_eval_00',rows,True)
+
+
+def test_artifact_digest_detects_same_sized_mesh_corruption(tmp_path):
+    evaluate=evaluation();record=getattr(evaluate,'record_artifacts',None)
+    assert callable(record),'Per-case artifact fingerprinting is missing'
+    import trimesh
+    (tmp_path/'meshes').mkdir()
+    path=tmp_path/'meshes'/'shape_eval_00_student_partial.ply'
+    path.write_bytes(trimesh.creation.box().export(file_type='ply'))
+    rows=[dict(condition='student_partial',status='ok')]
+    rows[0]['artifacts']=record(tmp_path,'shape_eval_00',rows,False)
+    assert evaluate.case_complete(tmp_path,'shape_eval_00',rows,False)
+    raw=bytearray(path.read_bytes());raw[-1]^=1;path.write_bytes(raw)
+    assert not evaluate.case_complete(tmp_path,'shape_eval_00',rows,False)

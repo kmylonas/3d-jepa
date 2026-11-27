@@ -9,6 +9,16 @@ from tools.build_decoder_notebook import package_decoder_results
 ROOT=Path(__file__).resolve().parents[1]
 
 
+
+def checkout_ref(work,requested):
+    """Keep an existing checkout's recorded alias when pinning its same commit."""
+    path=Path(work)/'source_git_revision.json'
+    if path.exists():
+        record=json.loads(path.read_text())
+        if requested==record.get('commit'):return record.get('requested_ref') or requested
+    return requested
+
+
 def build_notebook(path):
     cells=[]
     def md(s):cells.append(dict(cell_type='markdown',metadata={},source=s.splitlines(keepends=True)))
@@ -31,10 +41,11 @@ reports and live logs save to Drive; dataset/feature caches stay temporary. Exis
     code('''from pathlib import Path
 import json, os, queue, shutil, subprocess, sys, threading, time, zipfile
 from google.colab import files
-'''+inspect.getsource(run_command)+'\n'+inspect.getsource(initialize_git_source)+'''
+'''+inspect.getsource(run_command)+'\n'+inspect.getsource(initialize_git_source)+'\n'+inspect.getsource(checkout_ref)+'''
 REPOSITORY = 'https://github.com/kmylonas/3d-jepa.git'
 SOURCE_REF = 'main'
-WORK = initialize_git_source(Path('/content/3d-jepa-student-readout'), REPOSITORY, SOURCE_REF)
+WORK_ROOT = Path('/content/3d-jepa-student-readout')
+WORK = initialize_git_source(WORK_ROOT, REPOSITORY, checkout_ref(WORK_ROOT, SOURCE_REF))
 os.chdir(WORK)
 if str(WORK) not in sys.path: sys.path.insert(0, str(WORK))
 run_command('pip', 'install', '-e', '.[dev,decoder]', log_dir=WORK/'artifacts'/'setup_logs')
@@ -72,7 +83,8 @@ for path in [DATASET_ZIP, JEPA_RESULTS_ZIP]:
     if not path.is_file():
         raise FileNotFoundError(f'Archive missing: {path}. Set its actual Drive path above; no regeneration is necessary.')
 from object_grid_jepa.decoding.io import copy_archive, persist_provenance
-persist_provenance(json.loads((WORK/'source_git_revision.json').read_text()), ARTIFACTS/'source_git_revision.json')
+from object_grid_jepa.student_readout.common import persist_source_revision
+persist_source_revision(json.loads((WORK/'source_git_revision.json').read_text()), ARTIFACTS/'source_git_revision.json')
 (ARTIFACTS/'logs').mkdir(exist_ok=True)
 for path in (WORK/'artifacts'/'setup_logs').glob('*.log'):
     shutil.copy2(path, ARTIFACTS/'logs'/path.name)

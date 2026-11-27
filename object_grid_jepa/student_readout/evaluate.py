@@ -22,13 +22,22 @@ from .common import source_hash,file_sha256,load_student,student_features,extrac
 MODES=('student_full','student_partial')
 
 
+def artifact_paths(key,rows,figure_needed):
+    paths={f'meshes/{key}_{r["condition"]}.ply' for r in rows if r['condition'] in MODES and r['status']=='ok'}
+    if figure_needed:paths.update(f'figures/{key}_{mode}.png' for mode in MODES)
+    return paths
+
+
+def record_artifacts(output,key,rows,figure_needed):
+    return {name:file_sha256(Path(output)/name) for name in sorted(artifact_paths(key,rows,figure_needed))}
+
+
 def case_complete(output,key,rows,figure_needed):
-    output=Path(output)
-    for row in rows:
-        if row['condition'] in MODES and row['status']=='ok':
-            path=output/'meshes'/f'{key}_{row["condition"]}.ply'
-            if not path.is_file() or path.stat().st_size<8:return False
-    return not figure_needed or all((output/'figures'/f'{key}_{mode}.png').is_file() for mode in MODES)
+    if not rows:return False
+    expected=artifact_paths(key,rows,figure_needed);record=rows[0].get('artifacts',{})
+    if set(record)!=expected:return False
+    return all((Path(output)/name).is_file() and (Path(output)/name).stat().st_size>0 and
+               file_sha256(Path(output)/name)==record[name] for name in expected)
 
 
 def write_report(output,report):
@@ -68,7 +77,9 @@ def evaluate_decoder(data,checkpoint,cache,decoder_checkpoint,output,config=Deco
         run['source_hash']!=source_hash() or run['jepa_checkpoint_sha256']!=file_sha256(checkpoint) or
         run['training_features']!='frozen_student_full_cloud' or run['predictor_used']):raise ValueError('Student decoder/cache/source mismatch')
     if run['verification_only']!=verification:raise ValueError('Cannot mix verification/pilot artifacts')
-    device=torch.device('cpu' if verification else 'cuda');encoder,_=load_student(checkpoint,manifest['hash'],device,verification)
+    device=torch.device('cpu' if verification else 'cuda')
+    if extraction_signature(device)!=meta['extraction']:raise ValueError('Evaluation extraction runtime/precision differs from full-cloud feature cache')
+    encoder,_=load_student(checkpoint,manifest['hash'],device,verification)
     grid=GridConfig(**run['grid']);trained=run['config']
     decoder=LocalOccupancyDecoder(grid,run['feature_width'],trained['hidden'],trained['depth']).to(device)
     decoder.load_state_dict(state['model']);decoder.requires_grad_(False).eval()
@@ -133,6 +144,7 @@ def evaluate_decoder(data,checkpoint,cache,decoder_checkpoint,output,config=Deco
                 from .visualize import render_comparisons
                 with np.load(data/obj['id']/'full.npz',allow_pickle=False) as z:full_cloud=z['full']
                 render_comparisons(truth_mesh,full_cloud,camera['partial'],meshes['student_full'],meshes['student_partial'],camera,output/'figures',key,obj['id'])
+            group[0]['artifacts']=record_artifacts(output,key,group,figure_needed)
             atomic_json(target,group);rows+=group
     with (output/'cases.jsonl').open('w') as f:
         for row in rows:f.write(json.dumps(row,allow_nan=False)+'\n')

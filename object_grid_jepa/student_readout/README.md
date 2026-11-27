@@ -36,8 +36,8 @@ reconstruction, ground-truth back and front/back overlays. Overlays use blue tru
 feature edges and sparse orange surface samples with alpha0.28; solid triangle
 layers no longer obscure the comparison. Shared physical bounds are used for
 both input modes, and a legend labels the colors. Camera back views rotate the
-same surface and do not contribute input. Reuse checks require promised meshes
-and selected figures, so deleting a deliverable causes that case to regenerate.
+same surface and do not contribute input. Reuse checks verify per-case SHA256 digests of promised meshes and selected
+figures, so missing/corrupt deliverables cause that case to regenerate.
 
 Existing JEPA and prior decoding Python remain byte-identical. New source and
 cache hashes are separate; the earlier teacher decoder checkpoints stay valid.
@@ -55,3 +55,10 @@ two decoder updates and8³ assessment and are marked verification-only. Run the
 full experiment in Colab to establish reconstruction quality.
 
 Rebuild notebook with `python -m tools.build_student_readout_notebook`.
+
+The pilot loader requires the final checkpoint step to equal its declared update
+budget; an interrupted last.pt is rejected. Full and partial extraction signatures
+must match. Resuming with the same resolved commit accepts main/SHA aliases
+without rewriting original source provenance. Use the original pilot results ZIP
+with both mixed/best.pt and mixed/last.pt; the current restore adapter requires
+both archive members although only last.pt supplies student features.

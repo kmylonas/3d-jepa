@@ -34,6 +34,12 @@ def restore_inputs(dataset_zip,results_zip,work,verification=False):
 
 
 def load_student(checkpoint,data_hash,device,verification=False):
+    state=torch.load(checkpoint,map_location='cpu',weights_only=False)
+    tiny_fixture=verification and state['run'].get('verification_only') is True
+    budget=state['run'].get('steps')
+    if not tiny_fixture and (not isinstance(budget,int) or isinstance(budget,bool) or budget<1 or state['step']!=budget):
+        raise ValueError('Final student requires a completed mixed run: checkpoint step must equal its declared update budget')
+    del state
     model,metadata=load_frozen_jepa(checkpoint,data_hash,device,verification)
     encoder=model.student.requires_grad_(False).eval()
     metadata.update(feature_source='frozen_student',predictor_used=False,
@@ -53,6 +59,19 @@ def student_features(encoder,points):
     expected=torch.arange(encoder.config.grid.cells,device=device)
     if not torch.equal(indices[0],expected):raise ValueError('Student diagnostic requires every fixed grid position')
     return F.layer_norm(features[0].float(),(encoder.config.width,)).cpu().numpy()
+
+
+
+def persist_source_revision(value,destination):
+    """Resolved repository+commit identify source; requested_ref may be an alias."""
+    destination=Path(destination)
+    if not value.get('repository') or not value.get('commit'):raise ValueError('Missing source repository/commit identity')
+    if destination.exists():
+        previous=json.loads(destination.read_text())
+        if any(previous.get(k)!=value[k] for k in ['repository','commit']):
+            raise ValueError('Existing source revision differs; use the recorded commit or a new output folder')
+        return  # Retain the original requested ref and recorded bytes.
+    atomic_json(destination,value)
 
 
 def main():

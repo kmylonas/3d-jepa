@@ -32,9 +32,9 @@
 Files: encoder_comparison/{__init__,common,cache,train}.py; tests/test_encoder_comparison.py.
 Interfaces: load_encoders, state_hash, prepare_cache, Records(root,arm,split), train_decoders.
 
-- [ ] Write/run failing tests for deterministic untrained initialization, frozen encoders, shared exact targets, identical head initialization, full-only fitting and resume/corruption guards.
-- [ ] Implement paired metadata, bounded feature extraction and separate matched heads.
-- [ ] Run `.venv-maniskill/bin/python -m pytest tests/test_encoder_comparison.py -q`; Expected all pass. Commit.
+- [x] Write/run failing tests for deterministic untrained initialization, frozen encoders, shared exact targets, identical head initialization, full-only fitting and resume/corruption guards.
+- [x] Implement paired metadata, bounded feature extraction and separate matched heads.
+- [x] Run `.venv-maniskill/bin/python -m pytest tests/test_encoder_comparison.py -q`; Expected all pass. Commit.
 
 ### Task 2: Paired assessment and pictures
 
@@ -61,3 +61,5 @@ encoder_comparison/README.md, README.md, tools/package_object_jepa.py; tests/tes
 - One matched initialization is the initial pilot; repeat seeds later if needed.
 - Fresh branch in the existing checkout preserves unrelated untracked examples.
 - Independent new package preserves the source hashes of earlier trained models.
+
+- Task1:4 tests RED→GREEN; exact original initialization, frozen weights, shared targets matching previous queries, equal head initialization, resume and changed-runtime/source guards.

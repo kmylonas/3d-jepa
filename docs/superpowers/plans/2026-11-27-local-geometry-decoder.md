@@ -45,9 +45,9 @@ Tests cover path traversal/config mismatch, unchanged manifest, frozen weights,
 teacher caches, masked inference input separation, validation selection and
 next-step resume equivalence.
 
-- [ ] Write failing restore/freeze/resume tests and inspect failures.
-- [ ] Implement resumable caches/training and logs; tiny CPU-only integration.
-- [ ] Commit tested task and record evidence below.
+- [x] Write failing restore/freeze/resume tests and inspect failures.
+- [x] Implement resumable caches/training and logs; tiny CPU-only integration.
+- [x] Commit tested task and record evidence below.
 
 ### Task 3: Inference controls, metrics and visualization
 
@@ -85,3 +85,6 @@ decoding/README.md, pyproject.toml, tools/package_object_jepa.py; tests/test_dec
   extraction preserves xyz axes; empty/full fields are explicit; identical mesh
   distance is zero and missing surfaces incur a finite failure penalty.
 
+- Task2: archive traversal, exact manifest restoration, frozen teacher agreement,
+  stale-cache rejection, optimizer/RNG next-update equivalence and idempotent
+  tiny training resume passed. Full tracked suite:46 passed.

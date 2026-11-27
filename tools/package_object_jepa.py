@@ -336,7 +336,9 @@ def build_bundle(path):
     files=[ROOT/'pyproject.toml']
     for directory in ['object_grid_jepa','tests','tools']:
         files.extend(sorted((ROOT/directory).glob('*.py')))
-    files.extend(p for p in [ROOT/'object_grid_jepa/README.md',ROOT/'notebooks/object_grid_jepa_colab.ipynb',
+    files.extend(sorted((ROOT/'object_grid_jepa/decoding').glob('*.py')))
+    files.extend(p for p in [ROOT/'object_grid_jepa/decoding/README.md',
+                 ROOT/'notebooks/object_grid_jepa_decoder_colab.ipynb',ROOT/'object_grid_jepa/README.md',ROOT/'notebooks/object_grid_jepa_colab.ipynb',
                  ROOT/'docs/superpowers/specs/2026-11-26-object-grid-jepa-pilot-design.md'] if p.exists())
     manifest=dict(files={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in files})
     with zipfile.ZipFile(path,'w',compression=zipfile.ZIP_DEFLATED) as archive:

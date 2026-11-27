@@ -110,3 +110,15 @@ def decoder_source_hash():
     for path in sorted(directory.glob('*.py')):
         digest.update(path.name.encode());digest.update(path.read_bytes())
     return digest.hexdigest()
+
+
+def main():
+    import argparse
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--dataset-zip',type=Path,required=True)
+    p.add_argument('--results-zip',type=Path,required=True)
+    p.add_argument('--work',type=Path,required=True)
+    args=p.parse_args();restore_inputs(args.dataset_zip,args.results_zip,args.work)
+
+
+if __name__=='__main__':main()

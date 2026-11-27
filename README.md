@@ -27,5 +27,16 @@ See [the detailed instructions](object_grid_jepa/README.md) for configuration,
 local checks, evaluation controls and interpretation. Generated data, model
 checkpoints, environments, archives and notebook outputs are excluded from Git.
 
-Local verification uses CPU-friendly checks. Full GPU training and evaluation
-have not yet run; the pilot does not include a geometry decoder.
+Local verification uses CPU-friendly checks. The local decoder has CPU-sized integration checks; its full GPU training and
+reconstruction assessment are run from the separate notebook below.
+
+## Decode local features into surfaces
+
+[Open the decoder Colab notebook](https://colab.research.google.com/github/kmylonas/3d-jepa/blob/main/notebooks/object_grid_jepa_decoder_colab.ipynb).
+It restores your existing dataset and mixed-model results ZIPs from Drive,
+freezes the JEPA, and trains a local occupancy decoder. It displays full truth,
+camera input, teacher reference and predicted surfaces, including a back view
+and error heatmap. No dataset regeneration or original JEPA training is needed.
+
+See [decoder details and interpretation](object_grid_jepa/decoding/README.md).
+Caches stay local; decoder weights, logs, geometry and reports save to Drive.

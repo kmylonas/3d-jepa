@@ -40,3 +40,13 @@ and error heatmap. No dataset regeneration or original JEPA training is needed.
 
 See [decoder details and interpretation](object_grid_jepa/decoding/README.md).
 Caches stay local; decoder weights, logs, geometry and reports save to Drive.
+
+## Inspect the final student encoder without the predictor
+
+[Open the student readout Colab](https://colab.research.google.com/github/kmylonas/3d-jepa/blob/main/notebooks/object_grid_jepa_student_readout_colab.ipynb).
+Train a new decoder on frozen final-student full-cloud features, then evaluate
+that same decoder on both full clouds and camera partials. No teacher features
+or JEPA predictor enter this experiment. Front/back reconstructions and blue
+wireframe/orange sampled overlays make the geometry easier to compare.
+See [experiment details](object_grid_jepa/student_readout/README.md), including
+the dense-grid handling of cells without observations. Existing results are preserved.

@@ -57,7 +57,7 @@ student_readout/README.md, README.md, tools/package_object_jepa.py, tests/test_s
 - [x] Write/run failing notebook, archive and legacy-source compatibility tests.
 - [x] Build separate checkout/Drive paths, restore final weights, cache/train/eval/export with live logs.
 - [x] Full tests, notebook AST/schema and portable bundle; Expected pass, no original Python changes.
-- [ ] One fresh review; regression-test Important fixes; push main, verify remote fresh clone and notebook.
+- [x] One fresh review; regression-test Important fixes; push main, verify remote fresh clone and notebook.
 
 ## Execution ledger
 
@@ -90,3 +90,6 @@ student_readout/README.md, README.md, tools/package_object_jepa.py, tests/test_s
   from the JEPA observed-token context and includes full-to-partial shift.
 - Final: Ruling: scientific geometry quality and full GPU performance require
   the user's Colab run. Cost: local tests establish pipeline correctness only.
+- Delivery complete: pushed code to main; fresh GitHub clone76 tests passed.
+  Published24-cell notebook matches tested source byte-for-byte. Old source
+  fingerprints remain unchanged. GPU training/assessment awaits the user's Colab run.

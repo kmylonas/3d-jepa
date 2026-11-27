@@ -131,3 +131,19 @@ def test_tiny_cpu_run_is_tagged_and_resumes_without_changing_jepa(tmp_path, mini
     train.train_decoder(tmp_path / 'cache', tmp_path / 'run', config, resume=True, verification=True)
     assert (tmp_path / 'run' / 'history.jsonl').read_text() == history
     assert io.file_sha256(checkpoint) == before
+
+
+def test_cache_reader_rejects_tampered_metadata_and_feature_bytes(tmp_path, mini_inputs):
+    io, cache, _ = pipeline()
+    data, _, checkpoint = mini_inputs
+    root=tmp_path/'cache'
+    cache.prepare_cache(data,checkpoint,root,small_config(),verification=True)
+    manifest_path=root/'manifest.json';original=manifest_path.read_text()
+    manifest=json.loads(original);manifest['feature_width']=777;atomic_json(manifest_path,manifest)
+    with pytest.raises(ValueError,match='hash|manifest'):
+        cache.FeatureRecords(root,'train')
+    manifest_path.write_text(original)
+    records=cache.FeatureRecords(root,'train');obj=records.objects[0]
+    path=root/obj['id']/'teacher.npy';features=np.load(path);features[0,0]+=1;np.save(path,features)
+    with pytest.raises(ValueError,match='checksum|corrupt|differs'):
+        records.get(obj)

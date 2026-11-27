@@ -55,9 +55,9 @@ Files: decoding/{evaluate,visualize}.py; tests/test_decoder_evaluation.py.
 Interfaces: evaluate_decoder, render_comparison; controls teacher/predicted/mean/
 wrong/same-family context; fixed queries and per-object metrics.
 
-- [ ] Write failing failure-accounting/visibility/geometry tests.
-- [ ] Implement metrics, predetermined multi-view figures and meshes, reports.
-- [ ] Verify small reference geometry/plot rendering, run task suite, commit.
+- [x] Write failing failure-accounting/visibility/geometry tests.
+- [x] Implement metrics, predetermined multi-view figures and meshes, reports.
+- [x] Verify small reference geometry/plot rendering, run task suite, commit.
 
 ### Task 4: Colab delivery and final review
 
@@ -88,3 +88,9 @@ decoding/README.md, pyproject.toml, tools/package_object_jepa.py; tests/test_dec
 - Task2: archive traversal, exact manifest restoration, frozen teacher agreement,
   stale-cache rejection, optimizer/RNG next-update equivalence and idempotent
   tiny training resume passed. Full tracked suite:46 passed.
+- Task3: three evaluation tests RED→GREEN, including partial-only inference,
+  deranged controls, failure accounting and repeated three-family integration.
+  Added a RED→GREEN corruption test for cache metadata/feature bytes. Full suite:
+  53 passed. Tiny rendered figure inspected; no trained surface quality claimed.
+  Real saved archive confirms the mixed checkpoint is step5000 and matches the
+  archived dataset hash. All dense pilot work remains in Colab.

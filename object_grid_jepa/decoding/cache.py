@@ -82,7 +82,9 @@ class FeatureRecords:
         self.root = Path(root)
         self.manifest = json.loads((self.root/'manifest.json').read_text())
         ready = json.loads((self.root/'ready.json').read_text())
-        if ready['cache_hash'] != self.manifest['hash']:raise ValueError('Cache manifest/ready mismatch')
+        if (ready['cache_hash'] != self.manifest['hash'] or
+            digest({k:v for k,v in self.manifest.items() if k!='hash'}) != self.manifest['hash']):
+            raise ValueError('Cache manifest hash/ready mismatch')
         self.objects = [o for o in self.manifest['objects'] if o['split'] == split]
         if not self.objects:raise ValueError('No objects for requested split')
         self.arrays = {}
@@ -90,6 +92,11 @@ class FeatureRecords:
     def get(self, obj):
         if obj['id'] not in self.arrays:
             folder = self.root/obj['id']
+            record=json.loads((folder/'record.json').read_text())
+            names={'teacher.npy','queries.npy','occupancy.npy'}
+            if (record.get('cache_hash')!=self.manifest['hash'] or set(record['files'])!=names or
+                any(file_sha256(folder/name)!=record['files'][name] for name in names)):
+                raise ValueError(f'Cache record checksum differs/corrupt: {obj["id"]}')
             self.arrays[obj['id']] = tuple(np.load(folder/name, mmap_mode='r', allow_pickle=False)
                                           for name in ['teacher.npy','queries.npy','occupancy.npy'])
         return self.arrays[obj['id']]

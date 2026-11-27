@@ -44,7 +44,7 @@ def decode_field(decoder, cell_features, queries, chunk=8192):
     if chunk < 1:
         raise ValueError('Query chunk must be positive')
     device = next(decoder.parameters()).device
-    features = torch.as_tensor(cell_features, dtype=torch.float32, device=device)
+    features = torch.tensor(cell_features, dtype=torch.float32, device=device)
     output = []
     for start in range(0, len(queries), chunk):
         xyz = torch.as_tensor(queries[start:start + chunk], dtype=torch.float32, device=device)

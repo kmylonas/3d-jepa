@@ -53,7 +53,7 @@ encoder_comparison/README.md, README.md, tools/package_object_jepa.py; tests/tes
 - [x] Write/run failing notebook/source/compatibility tests.
 - [x] Build separate matched Colab workflow, detected hardware, archives, two cache/train/eval arms, curves/export.
 - [x] Full tests, notebook AST/schema, source bundle and immutable-source checks; Expected pass.
-- [ ] One fresh whole-branch review; regression-test Important fixes; push main and verify fresh remote clone/notebook.
+- [x] One fresh whole-branch review; regression-test Important fixes; push main and verify fresh remote clone/notebook.
 
 ## Execution ledger
 
@@ -82,3 +82,6 @@ encoder_comparison/README.md, README.md, tools/package_object_jepa.py; tests/tes
   Colab run under the compute constraint. Cost: pipeline correctness only locally.
 - Final: Ruling: keep the approved one-initialization pilot. Object-bootstrap
   intervals are conditional on that seed; cross-seed variation remains unmeasured.
+- Delivery complete: code pushed to GitHub main; fresh remote clone88 tests
+  passed. Published24-cell notebook matches tested source byte-for-byte. Prior
+  checkpoints remain compatible. Full scientific comparison awaits the GPU run.

@@ -41,9 +41,9 @@ Interfaces: load_encoders, state_hash, prepare_cache, Records(root,arm,split), t
 Files: encoder_comparison/{evaluate,visualize}.py; tests/test_encoder_comparison_evaluation.py.
 Interfaces: paired_gains(rows), evaluate_comparison, render_comparison.
 
-- [ ] Write/run failing paired-statistics and tiny end-to-end full/partial assessment tests.
-- [ ] Implement matched conditions, penalties/valid-pair counts, front/back plots and checksum resume.
-- [ ] Run task tests and inspect a tiny PNG; Expected full/partial both arms and stable resume; commit.
+- [x] Write/run failing paired-statistics and tiny end-to-end full/partial assessment tests.
+- [x] Implement matched conditions, penalties/valid-pair counts, front/back plots and checksum resume.
+- [x] Run task tests and inspect a tiny PNG; Expected full/partial both arms and stable resume; commit.
 
 ### Task 3: Colab and delivery
 
@@ -63,3 +63,7 @@ encoder_comparison/README.md, README.md, tools/package_object_jepa.py; tests/tes
 - Independent new package preserves the source hashes of earlier trained models.
 
 - Task1:4 tests RED→GREEN; exact original initialization, frozen weights, shared targets matching previous queries, equal head initialization, resume and changed-runtime/source guards.
+- Task2:2 evaluation tests RED→GREEN, including unequal-view-count paired
+  object means, undefined pairs, missing/duplicate pair rejection, same-case
+  full/partial assessment and checksum regeneration. Tiny plots inspected;
+  no scientific quality claim from two-update fixtures. Full suite85 passed.

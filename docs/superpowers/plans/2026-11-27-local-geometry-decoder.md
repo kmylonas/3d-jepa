@@ -33,9 +33,9 @@ Interfaces: solid_occupancy(record, xyz), LocalOccupancyDecoder, decode_field,
 field_to_mesh, geometric_metrics. Tests compare analytic labels with saved mesh,
 cell-local isolation, gradient isolation, known field mesh axes and empty cases.
 
-- [ ] Write failing geometry/locality tests and inspect failures.
-- [ ] Implement geometry/MLP/extraction; run meaningful mesh round-trip checks.
-- [ ] Commit tested task and record evidence below.
+- [x] Write failing geometry/locality tests and inspect failures.
+- [x] Implement geometry/MLP/extraction; run meaningful mesh round-trip checks.
+- [x] Commit tested task and record evidence below.
 
 ### Task 2: Archive restore, frozen cache and train/resume
 
@@ -79,4 +79,9 @@ decoding/README.md, pyproject.toml, tools/package_object_jepa.py; tests/test_dec
   Cost: no separate worktree; mitigation: narrow staging and new decoding package.
 - Architecture/scope comes from the approved conversation; execute inline without
   reopening design choices. One fresh review is required at the end.
+- Task1: six geometry/locality tests failed before implementation, then passed.
+  Analytic labels matched independent mesh.contains checks for rotated/jittered
+  boxes, cans and bottles including near-surface queries. Dense off-center sphere
+  extraction preserves xyz axes; empty/full fields are explicit; identical mesh
+  distance is zero and missing surfaces incur a finite failure penalty.
 

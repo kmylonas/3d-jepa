@@ -34,10 +34,10 @@ Files: student_readout/{__init__,common,cache,train}.py; tests/test_student_read
 Interfaces: restore_inputs, load_student, student_features(encoder,xyz), prepare_cache,
 Records(cache,split), train_decoder. Cache stores features.npy, queries.npy, occupancy.npy.
 
-- [ ] Write tests for final-last restore, student-only all-cell extraction, feature/cache provenance and full-only train/resume.
-- [ ] Run `.venv-maniskill/bin/python -m pytest tests/test_student_readout.py -q`; Expected missing-package failures.
-- [ ] Implement direct student extraction, exact labels, source-bound cache and bounded local decoder trainer.
-- [ ] Run task tests; Expected all pass, tiny encoder parameters unchanged; commit.
+- [x] Write tests for final-last restore, student-only all-cell extraction, feature/cache provenance and full-only train/resume.
+- [x] Run `.venv-maniskill/bin/python -m pytest tests/test_student_readout.py -q`; Expected missing-package failures.
+- [x] Implement direct student extraction, exact labels, source-bound cache and bounded local decoder trainer.
+- [x] Run task tests; Expected all pass, tiny encoder parameters unchanged; commit.
 
 ### Task 2: Full/partial evaluation and front/back plots
 
@@ -65,3 +65,5 @@ student_readout/README.md, README.md, tools/package_object_jepa.py, tests/test_s
 - Continue in the existing checkout on a fresh branch and preserve older untracked examples.
 - Dense-grid partial encoding is an explicit experiment choice; absent sample content is zero plus position, with no hidden-point queries or predictor calls.
 - Preserve old source-bound decoder experiment by adding a new package rather than modifying its hashed Python files; a small trainer adapter is needed for correctly labeled student provenance.
+
+- Task1:4 tests RED→GREEN; final-last archive selection, normalized student-only all-grid features, full-only cache, corruption checks and decoder resume verified.

@@ -94,3 +94,19 @@ decoding/README.md, pyproject.toml, tools/package_object_jepa.py; tests/test_dec
   53 passed. Tiny rendered figure inspected; no trained surface quality claimed.
   Real saved archive confirms the mixed checkpoint is step5000 and matches the
   archived dataset hash. All dense pilot work remains in Colab.
+
+- Final review: one fresh read-only reviewer, all five Important findings fixed
+  in one regression-tested pass: zero-area marching-cubes output is penalized;
+  actual feature-content digests plus extraction/inference precision/runtime bind
+  resume; separate decoder checkout and preserved Drive provenance; original
+  JEPA source hash verified; archive SHA copies/current-member validation stop
+  stale-file substitution. Six regression tests observed RED then GREEN.
+- Final: minor (deferred): an externally deleted PLY is not regenerated when its
+  completed case JSON/figure remain; retain mesh outputs when resuming evaluation.
+- Final: minor (deferred): the Markdown table shows total cases; consult JSON
+  per-metric case counts for undefined-IoU denominators.
+- Final: Ruling: separately trained predictor-feature decoder remains a later
+  diagnostic, as approved; current teacher-trained transfer may fail even if
+  predictor features contain geometry.
+- Final: Ruling: trained reconstruction quality/full-pilot duration require the
+  user's Colab GPU run; local verification establishes pipeline correctness only.

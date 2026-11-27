@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import stat
+import shutil
 import zipfile
 import zlib
 
@@ -54,16 +55,21 @@ def safe_extract(archive, destination, selected=None):
 def restore_inputs(dataset_zip, results_zip, work, verification=False):
     work = Path(work).resolve();work.mkdir(parents=True, exist_ok=True)
     print('[restore] Restoring the archived dataset without regenerating its manifest', flush=True)
+    with zipfile.ZipFile(dataset_zip) as bundle:
+        names=set(bundle.namelist())
+        if not {'manifest.json','dataset_audit.json'}.issubset(names):
+            raise ValueError('Incomplete dataset archive: missing manifest/audit')
+        archived_manifest=json.loads(bundle.read('manifest.json'))
+        expected={'manifest.json','dataset_audit.json'}
+        for obj in archived_manifest['objects']:
+            expected.add(f'{obj["id"]}/full.npz')
+            views=archived_manifest['evaluation_views']
+            if obj['split']=='train':views=archived_manifest['training_views']+views
+            expected.update(f'{obj["id"]}/{view["id"]}.npz' for view in views)
+        missing=sorted(expected-names)
+        if missing:raise ValueError(f'Incomplete dataset archive: missing {missing[:5]}')
     data = safe_extract(dataset_zip, work / 'data')
     manifest = load_manifest(data)
-    expected = {'manifest.json', 'dataset_audit.json'}
-    for obj in manifest['objects']:
-        expected.add(f'{obj["id"]}/full.npz')
-        views = manifest['evaluation_views']
-        if obj['split'] == 'train':views = manifest['training_views'] + views
-        expected.update(f'{obj["id"]}/{view["id"]}.npz' for view in views)
-    missing = [name for name in expected if not (data / name).is_file()]
-    if missing:raise ValueError(f'Incomplete dataset archive: missing {missing[:5]}')
     audit = json.loads((data / 'dataset_audit.json').read_text())
     if audit['data_hash'] != manifest['hash'] or not audit['complete']:
         raise ValueError('Dataset archive audit/manifest mismatch or incomplete generation')
@@ -81,6 +87,9 @@ def restore_inputs(dataset_zip, results_zip, work, verification=False):
 def load_frozen_jepa(checkpoint, data_hash, device, verification=False):
     # Only load the user's own checkpoint produced by this project's trainer.
     state = torch.load(checkpoint, map_location='cpu', weights_only=False)
+    from ..train import source_hash
+    if state['run'].get('source_hash') != source_hash():
+        raise ValueError('Legacy JEPA source differs from the saved checkpoint; use its compatible source')
     if state['run']['data_hash'] != data_hash:raise ValueError('JEPA checkpoint dataset manifest mismatch')
     if state['run']['condition'] != 'mixed' or state['run'].get('smoke', False):
         raise ValueError('Use the completed mixed pilot checkpoint, not a smoke model')
@@ -93,8 +102,22 @@ def load_frozen_jepa(checkpoint, data_hash, device, verification=False):
     model.load_state_dict(state['model'], strict=True)
     model.requires_grad_(False).eval().to(device)
     metadata = dict(checkpoint_sha256=file_sha256(checkpoint), checkpoint_step=state['step'],
-                    grid=asdict(config.grid), feature_width=config.width)
+                    grid=asdict(config.grid), feature_width=config.width, legacy_source_hash=source_hash())
     return model, metadata
+
+
+
+def extraction_signature(device):
+    """Numerical extraction context; exclude free-memory/clock/temporary paths."""
+    from ..runtime import cuda_precision
+    device=torch.device(device)
+    return dict(device=device.type, torch=str(torch.__version__), numpy=np.__version__,
+                cuda_version=torch.version.cuda if device.type=='cuda' else None,
+                gpu=torch.cuda.get_device_name(device) if device.type=='cuda' else None,
+                capability=list(torch.cuda.get_device_capability(device)) if device.type=='cuda' else None,
+                precision=cuda_precision() if device.type=='cuda' else 'float32',
+                matmul_precision=torch.get_float32_matmul_precision(),
+                tf32=torch.backends.cuda.matmul.allow_tf32 if device.type=='cuda' else False)
 
 
 def atomic_array(path, values):
@@ -110,6 +133,28 @@ def decoder_source_hash():
     for path in sorted(directory.glob('*.py')):
         digest.update(path.name.encode());digest.update(path.read_bytes())
     return digest.hexdigest()
+
+
+
+def persist_provenance(value, destination):
+    """Never overwrite the identity of an existing Drive experiment."""
+    destination=Path(destination)
+    if destination.exists() and json.loads(destination.read_text())!=value:
+        raise ValueError(f'Existing provenance differs: {destination}. Keep its recorded revision/inputs, or choose a new output folder.')
+    atomic_json(destination,value)
+
+
+def copy_archive(source, destination):
+    source,destination=Path(source),Path(destination)
+    expected=file_sha256(source)
+    if destination.exists() and file_sha256(destination)==expected:return destination
+    destination.parent.mkdir(parents=True,exist_ok=True)
+    temporary=destination.with_suffix('.tmp')
+    print(f'[restore] Copying {source.name}; verifying SHA256',flush=True)
+    shutil.copy2(source,temporary)
+    if file_sha256(temporary)!=expected:raise ValueError('Archive copy checksum differs; retry before using it')
+    temporary.replace(destination)
+    return destination
 
 
 def main():

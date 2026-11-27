@@ -43,10 +43,14 @@ from google.colab import files
 '''+inspect.getsource(run_command)+'\n'+inspect.getsource(initialize_git_source)+'''
 REPOSITORY = 'https://github.com/kmylonas/3d-jepa.git'
 SOURCE_REF = 'main'
-WORK = initialize_git_source(Path('/content/3d-jepa'), REPOSITORY, SOURCE_REF)
+WORK = initialize_git_source(Path('/content/3d-jepa-decoder'), REPOSITORY, SOURCE_REF)
 os.chdir(WORK)
 if str(WORK) not in sys.path: sys.path.insert(0, str(WORK))
 run_command('pip', 'install', '-e', '.[dev,decoder]', log_dir=WORK/'artifacts'/'setup_logs')
+# A reused kernel may still hold modules imported by the older pilot notebook.
+for name in list(sys.modules):
+    if name == 'object_grid_jepa' or name.startswith('object_grid_jepa.'):
+        del sys.modules[name]
 ''')
     md('''## Hardware and CPU-sized correctness checks
 The scientific JEPA configuration is preserved. Frozen extraction uses detected CUDA precision;
@@ -77,7 +81,8 @@ LOCAL.mkdir(parents=True, exist_ok=True)
 for path in [DATASET_ZIP, JEPA_RESULTS_ZIP]:
     if not path.is_file():
         raise FileNotFoundError(f'Archive not found: {path}. Edit the path above to its actual Drive location.')
-shutil.copy2(WORK/'source_git_revision.json', ARTIFACTS/'source_git_revision.json')
+from object_grid_jepa.decoding.io import copy_archive, persist_provenance
+persist_provenance(json.loads((WORK/'source_git_revision.json').read_text()), ARTIFACTS/'source_git_revision.json')
 (ARTIFACTS/'logs').mkdir(exist_ok=True)
 for path in (WORK/'artifacts'/'setup_logs').glob('*.log'):
     shutil.copy2(path, ARTIFACTS/'logs'/path.name)
@@ -95,11 +100,7 @@ Extraction checks paths/CRC and reuses identical completed files. It never gener
 INPUTS.mkdir(exist_ok=True)
 for source, name in [(DATASET_ZIP, 'dataset.zip'), (JEPA_RESULTS_ZIP, 'pilot_results.zip')]:
     target = INPUTS/name
-    if not target.exists() or target.stat().st_size != source.stat().st_size:
-        print('Copying', source, 'to temporary storage', flush=True)
-        temporary = target.with_suffix('.tmp')
-        shutil.copy2(source, temporary)
-        temporary.replace(target)
+    copy_archive(source, target)
 command('object_grid_jepa.decoding.io', '--dataset-zip', INPUTS/'dataset.zip',
         '--results-zip', INPUTS/'pilot_results.zip', '--work', LOCAL)
 DATA = LOCAL/'data'
@@ -108,7 +109,7 @@ CACHE = LOCAL/'cache'
 for source, name in [(DATA/'manifest.json', 'dataset_manifest.json'),
                      (DATA/'dataset_audit.json', 'dataset_audit.json'),
                      (LOCAL/'input_archives.json', 'input_archives.json')]:
-    shutil.copy2(source, ARTIFACTS/name)
+    persist_provenance(json.loads(source.read_text()), ARTIFACTS/name)
 print((LOCAL/'input_archives.json').read_text())
 ''')
     md('''## Cache frozen teacher features and geometry supervision
@@ -118,7 +119,8 @@ Half the training queries cover the workspace; half are near the surface. These 
 never predictor inputs. Progress prints one line per object; valid cache entries resume automatically.
 ''')
     code('''command('object_grid_jepa.decoding.cache', '--data', DATA, '--checkpoint', JEPA_CHECKPOINT, '--output', CACHE)
-shutil.copy2(CACHE/'manifest.json', ARTIFACTS/'feature_cache_manifest.json')
+persist_provenance(json.loads((CACHE/'manifest.json').read_text()), ARTIFACTS/'feature_cache_manifest.json')
+persist_provenance({'content_hash': json.loads((CACHE/'ready.json').read_text())['content_hash']}, ARTIFACTS/'feature_cache_content.json')
 print((CACHE/'ready.json').read_text())
 ''')
     md('''## Check decoder training first
@@ -135,6 +137,8 @@ command('object_grid_jepa.decoding.train', *arguments)
 Only the MLP parameters change. Validation BCE on fixed held-out objects selects `best.pt` every100 updates;
 `last.pt` also stores optimizer/RNG state. Rerunning this cell resumes the same run.
 After a runtime reset, rerun earlier cells to restore the same inputs and rebuild the temporary feature cache.
+Resume verifies feature contents and precision. A different GPU/precision may require a new decoder output folder;
+existing provenance is preserved. Keep SOURCE_REF at the recorded commit when restarting an existing experiment.
 ''')
     code('''RUN = ARTIFACTS/'decoder'
 arguments = ['--cache', CACHE, '--output', RUN, '--steps', 3000]

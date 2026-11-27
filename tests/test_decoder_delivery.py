@@ -51,3 +51,10 @@ def test_decoder_results_export_excludes_input_and_feature_archives(tmp_path):
     result=module.package_decoder_results(output,tmp_path/'decoder_results.zip')
     with zipfile.ZipFile(result) as z:
         assert set(z.namelist())=={'best.pt','results.json'}
+
+
+def test_decoder_has_its_own_checkout_separate_from_existing_pilot(tmp_path):
+    notebook=json.loads(builder().build_notebook(tmp_path/'decoder.ipynb').read_text())
+    code='\n'.join(''.join(c['source']) for c in notebook['cells'] if c['cell_type']=='code')
+    assert "Path('/content/3d-jepa-decoder')" in code
+    assert "Path('/content/3d-jepa')" not in code

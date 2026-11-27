@@ -22,6 +22,7 @@ build/
 *.ckpt
 source_git_revision.json
 object_grid_jepa_results.zip
+object_grid_jepa_decoder_results.zip
 
 # Generated artifacts from the earlier local experiments.
 maniskill_preview/outputs/

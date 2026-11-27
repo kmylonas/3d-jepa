@@ -55,7 +55,11 @@ storage. Decoder checkpoints/optimizer/RNG, provenance, reports, meshes, figures
 and live logs are written to `MyDrive/object_grid_jepa_decoder`. Download
 `object_grid_jepa_decoder_results.zip` at the end. Restarting requires restoring
 the archives and rebuilding local features, then the same decoder source/config
-resumes. Incompatible source/data/checkpoints/caches are refused. This uses the
+resumes. Per-record content hashes bind the exact frozen feature values to each
+checkpoint. Incompatible source/data/checkpoints/caches are refused; changing
+GPU, AMP precision or numerical extraction runtime can require a new decoder
+output folder. Existing Drive provenance is checked before writing. The notebook
+uses its own `/content/3d-jepa-decoder` checkout to avoid reusing the old pilot source. This uses the
 user's own trusted PyTorch checkpoint files; do not load untrusted checkpoints.
 
 The local CPU suite verifies tiny4³/24-wide backbones, two training updates,

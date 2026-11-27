@@ -40,7 +40,8 @@ def mini_inputs(tmp_path):
     from dataclasses import asdict
     checkpoint = tmp_path / 'jepa.pt'
     torch.save(dict(model=model.state_dict(), model_config=asdict(cfg), step=2,
-                    run=dict(data_hash=manifest['hash'], condition='mixed', verification_only=True, smoke=False)), checkpoint)
+                    run=dict(data_hash=manifest['hash'], condition='mixed', verification_only=True, smoke=False,
+                             source_hash=__import__('object_grid_jepa.train',fromlist=['source_hash']).source_hash())), checkpoint)
     return data, manifest, checkpoint
 
 
@@ -147,3 +148,58 @@ def test_cache_reader_rejects_tampered_metadata_and_feature_bytes(tmp_path, mini
     path=root/obj['id']/'teacher.npy';features=np.load(path);features[0,0]+=1;np.save(path,features)
     with pytest.raises(ValueError,match='checksum|corrupt|differs'):
         records.get(obj)
+
+
+def test_backbone_source_mismatch_refused(tmp_path, mini_inputs):
+    io, _, _ = pipeline()
+    _, manifest, checkpoint = mini_inputs
+    state=torch.load(checkpoint,weights_only=False);state['run']['source_hash']='wrong-legacy-source'
+    torch.save(state,checkpoint)
+    with pytest.raises(ValueError,match='source'):
+        io.load_frozen_jepa(checkpoint,manifest['hash'],'cpu',verification=True)
+
+
+def test_regenerated_feature_bytes_change_cache_identity_and_refuse_resume(tmp_path, mini_inputs):
+    io, cache, train = pipeline()
+    data, _, checkpoint=mini_inputs;root=tmp_path/'cache';config=small_config();run=tmp_path/'run'
+    metadata=cache.prepare_cache(data,checkpoint,root,config,verification=True)
+    train.train_decoder(root,run,config,verification=True)
+    obj=metadata['objects'][0];path=root/obj['id']/'teacher.npy'
+    features=np.load(path);features[0,0]+=.001;np.save(path,features)
+    marker=root/obj['id']/'record.json';record=json.loads(marker.read_text())
+    record['files']['teacher.npy']=io.file_sha256(path);atomic_json(marker,record)
+    # Simulate a legitimately regenerated, internally consistent feature record.
+    cache.prepare_cache(data,checkpoint,root,config,verification=True)
+    with pytest.raises(ValueError,match='differs|mismatch|different'):
+        train.train_decoder(root,run,config,resume=True,verification=True)
+
+
+def test_restore_refuses_current_incomplete_zip_even_if_old_files_exist(tmp_path, mini_inputs):
+    io, _, _=pipeline();data, _, checkpoint=mini_inputs
+    archive=tmp_path/'data.zip';results=tmp_path/'results.zip';work=tmp_path/'restored'
+    paths=[p for p in data.rglob('*') if p.is_file()]
+    def pack(exclude=None):
+        with zipfile.ZipFile(archive,'w') as z:
+            for p in paths:
+                if p!=exclude:z.write(p,p.relative_to(data))
+    pack()
+    with zipfile.ZipFile(results,'w') as z:z.write(checkpoint,'runs/mixed/best.pt')
+    io.restore_inputs(archive,results,work,verification=True)
+    missing=next(data.rglob('eval_*.npz'));pack(missing)
+    with pytest.raises(ValueError,match='missing|Incomplete'):
+        io.restore_inputs(archive,results,work,verification=True)
+
+
+def test_same_sized_archive_is_copied_by_content_and_drive_provenance_is_preserved(tmp_path):
+    io, _, _=pipeline()
+    copy=getattr(io,'copy_archive',None);persist=getattr(io,'persist_provenance',None)
+    assert callable(copy) and callable(persist)
+    source=tmp_path/'source.zip';destination=tmp_path/'copy.zip'
+    source.write_bytes(b'new');destination.write_bytes(b'old')
+    copy(source,destination)
+    assert destination.read_bytes()==b'new'
+    record=tmp_path/'drive'/'source.json'
+    persist({'commit':'old'},record)
+    with pytest.raises(ValueError,match='provenance|differs|revision'):
+        persist({'commit':'new'},record)
+    assert json.loads(record.read_text())=={'commit':'old'}

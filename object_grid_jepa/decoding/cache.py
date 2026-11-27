@@ -16,7 +16,7 @@ from ..geometry import sample_surface
 from ..runtime import autocast_context, hardware_report
 from .config import DecoderConfig
 from .geometry import solid_occupancy
-from .io import atomic_array, file_sha256, load_frozen_jepa
+from .io import atomic_array, file_sha256, load_frozen_jepa, extraction_signature
 
 
 def _cache_source_hash():
@@ -37,7 +37,8 @@ def prepare_cache(data, checkpoint, output, config=DecoderConfig(), verification
     model, source = load_frozen_jepa(checkpoint, manifest['hash'], device, verification)
     metadata = dict(version=1, data_hash=manifest['hash'], **source, cache_queries=config.cache_queries,
                     query_seed=config.seed, label_source='exact_procedural_64gon_solid',
-                    source_hash=_cache_source_hash(), objects=manifest['objects'], verification_only=verification)
+                    source_hash=_cache_source_hash(), extraction=extraction_signature(device),
+                    objects=manifest['objects'], verification_only=verification)
     metadata['hash'] = digest(metadata)
     output.mkdir(parents=True, exist_ok=True)
     path = output / 'manifest.json'
@@ -71,8 +72,9 @@ def prepare_cache(data, checkpoint, output, config=DecoderConfig(), verification
             atomic_array(folder / name, values)
         atomic_json(marker, dict(cache_hash=metadata['hash'], files={name:file_sha256(folder/name)
                     for name in ['teacher.npy','queries.npy','occupancy.npy']}, inside_fraction=float(labels.mean())))
+    records={obj['id']:json.loads((output/obj['id']/'record.json').read_text())['files'] for obj in manifest['objects']}
     atomic_json(output / 'ready.json', dict(cache_hash=metadata['hash'], objects=len(manifest['objects']),
-                elapsed_seconds=time.monotonic()-started))
+                records=records,content_hash=digest(records),elapsed_seconds=time.monotonic()-started))
     print(f'[cache] Complete in {(time.monotonic()-started)/60:.1f}min. JEPA weights frozen; cache stays local.', flush=True)
     return metadata
 
@@ -85,6 +87,10 @@ class FeatureRecords:
         if (ready['cache_hash'] != self.manifest['hash'] or
             digest({k:v for k,v in self.manifest.items() if k!='hash'}) != self.manifest['hash']):
             raise ValueError('Cache manifest hash/ready mismatch')
+        self.record_hashes=ready['records'];self.content_hash=ready['content_hash']
+        actual={o['id']:json.loads((self.root/o['id']/'record.json').read_text())['files'] for o in self.manifest['objects']}
+        if actual!=self.record_hashes or digest(actual)!=self.content_hash:
+            raise ValueError('Cache content hash differs; rerun cache preparation or use matching features')
         self.objects = [o for o in self.manifest['objects'] if o['split'] == split]
         if not self.objects:raise ValueError('No objects for requested split')
         self.arrays = {}

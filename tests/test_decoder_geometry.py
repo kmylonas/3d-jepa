@@ -76,3 +76,16 @@ def test_geometry_metrics_score_identical_surfaces_and_penalize_missing_ones():
     failed = geometry.surface_metrics(empty, mesh, points, seed=4, samples=200)
     assert failed['surface_mean_mm'] > 100 and failed['surface_fscore_2mm'] == 0
     assert failed['reconstruction_failed']
+
+
+def test_vanishing_isosurface_is_degenerate_and_penalized():
+    from object_grid_jepa.decoding.geometry import field_to_mesh, surface_metrics
+    from object_grid_jepa.config import GridConfig
+    import trimesh
+    field=np.zeros((8,8,8),np.float32)
+    field[5,5,5]=np.nextafter(np.float32(.5),np.float32(1.))
+    mesh,status=field_to_mesh(field,GridConfig(),8)
+    assert status=='degenerate' and len(mesh.faces)==0
+    truth=trimesh.creation.box(extents=[.04]*3)
+    metrics=surface_metrics(mesh,truth,truth.vertices)
+    assert metrics['reconstruction_failed'] and metrics['surface_fscore_2mm']==0

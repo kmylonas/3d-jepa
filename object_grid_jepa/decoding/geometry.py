@@ -63,6 +63,8 @@ def field_to_mesh(probability, grid, resolution):
     except (ValueError, RuntimeError):
         return empty_mesh(), 'degenerate'
     mesh = trimesh.Trimesh(vertices=vertices + grid.lower, faces=faces, process=False)
+    if not len(mesh.faces) or not np.isfinite(mesh.area) or mesh.area<=0:
+        return empty_mesh(), 'degenerate'
     if mesh.volume < 0:
         mesh.invert()
     return mesh, 'ok'

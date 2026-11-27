@@ -16,7 +16,7 @@ from ..runtime import autocast_context
 from .cache import FeatureRecords
 from .config import DecoderConfig
 from .geometry import field_to_mesh, overlap_metrics, query_lattice, solid_occupancy, surface_metrics
-from .io import atomic_array, decoder_source_hash, file_sha256, load_frozen_jepa
+from .io import atomic_array, decoder_source_hash, file_sha256, load_frozen_jepa, extraction_signature
 from .model import LocalOccupancyDecoder, decode_field
 
 
@@ -100,7 +100,7 @@ def evaluate_decoder(data, checkpoint, cache, decoder_checkpoint, output, config
     data, cache, output = Path(data),Path(cache),Path(output);output.mkdir(parents=True,exist_ok=True)
     manifest = load_manifest(data);records = FeatureRecords(cache,'test');metadata = records.manifest
     state = torch.load(decoder_checkpoint,map_location='cpu',weights_only=False);run = state['run']
-    if (run['cache_hash']!=metadata['hash'] or run['data_hash']!=manifest['hash'] or
+    if (run['cache_hash']!=metadata['hash'] or run['cache_content_hash']!=records.content_hash or run['data_hash']!=manifest['hash'] or
         run['jepa_checkpoint_sha256']!=file_sha256(checkpoint) or run['source_hash']!=decoder_source_hash()):
         raise ValueError('Decoder/cache/source/checkpoint mismatch; evaluation refused')
     if run['verification_only']!=verification:raise ValueError('Verification and pilot artifacts cannot be mixed')
@@ -121,7 +121,8 @@ def evaluate_decoder(data, checkpoint, cache, decoder_checkpoint, output, config
     for family in sorted({o['family'] for o in records.objects}):
         selected += sorted([o['id'] for o in records.objects if o['family']==family])[:2]
     protocol = dict(config=asdict(config),decoder_sha256=file_sha256(decoder_checkpoint),jepa_sha256=source['checkpoint_sha256'],
-                    data_hash=manifest['hash'],source_hash=decoder_source_hash(),verification_only=verification,
+                    data_hash=manifest['hash'],cache_content_hash=records.content_hash,extraction=extraction_signature(device),
+                    source_hash=decoder_source_hash(),verification_only=verification,
                     views=[v['id'] for v in views],figure_objects=selected,decoder_step=state['step'])
     protocol['hash']=digest(protocol)
     if (output/'protocol.json').exists() and json.loads((output/'protocol.json').read_text())!=protocol:

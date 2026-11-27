@@ -97,7 +97,7 @@ def train_decoder(cache, output, config=DecoderConfig(), resume=False, verificat
     model=LocalOccupancyDecoder(grid,metadata['feature_width'],config.hidden,config.depth).to(device)
     optimizer=torch.optim.AdamW(model.parameters(),lr=config.learning_rate,weight_decay=1e-5)
     rng=np.random.default_rng(config.seed)
-    run=dict(config=asdict(config),cache_hash=metadata['hash'],data_hash=metadata['data_hash'],
+    run=dict(config=asdict(config),cache_hash=metadata['hash'],cache_content_hash=train.content_hash,data_hash=metadata['data_hash'],
              jepa_checkpoint_sha256=metadata['checkpoint_sha256'],feature_width=metadata['feature_width'],
              grid=metadata['grid'],source_hash=decoder_source_hash(),verification_only=verification,
              training_features='frozen_full_cloud_teacher',jepa_finetuned=False)

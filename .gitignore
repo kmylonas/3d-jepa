@@ -24,6 +24,7 @@ source_git_revision.json
 object_grid_jepa_results.zip
 object_grid_jepa_decoder_results.zip
 object_grid_jepa_student_readout_results.zip
+object_grid_jepa_encoder_comparison_results.zip
 
 # Generated artifacts from the earlier local experiments.
 maniskill_preview/outputs/

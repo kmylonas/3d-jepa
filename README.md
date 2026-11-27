@@ -50,3 +50,11 @@ or JEPA predictor enter this experiment. Front/back reconstructions and blue
 wireframe/orange sampled overlays make the geometry easier to compare.
 See [experiment details](object_grid_jepa/student_readout/README.md), including
 the dense-grid handling of cells without observations. Existing results are preserved.
+
+## Compare JEPA with an untrained frozen encoder
+
+[Open the matched encoder comparison Colab](https://colab.research.google.com/github/kmylonas/3d-jepa/blob/main/notebooks/object_grid_jepa_encoder_comparison_colab.ipynb).
+It fits separate geometry decoders on trained/random frozen encoder features
+with identical initialization, queries, labels, sampling schedule and budget,
+then measures paired full/partial reconstruction gains on held-out objects.
+See [comparison details](object_grid_jepa/encoder_comparison/README.md).

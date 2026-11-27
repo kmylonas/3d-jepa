@@ -44,10 +44,10 @@ Records(cache,split), train_decoder. Cache stores features.npy, queries.npy, occ
 Files: student_readout/{evaluate,visualize}.py; tests/test_student_readout_evaluation.py.
 Interfaces: evaluate_decoder(data,checkpoint,cache,decoder_checkpoint,output,config,verification), render_comparisons.
 
-- [ ] Write tests for partial-only input, both input conditions, controls, explicit failures, resume deliverables.
-- [ ] Run targeted tests; Expected missing evaluation/renderer failure.
-- [ ] Implement same-decoder assessment and fixed-ID paired front/back figures with legible overlays.
-- [ ] Run tiny integrated assessment, inspect rendered PNG; Expected matched frames, both colored shapes visible; commit.
+- [x] Write tests for partial-only input, both input conditions, controls, explicit failures, resume deliverables.
+- [x] Run targeted tests; Expected missing evaluation/renderer failure.
+- [x] Implement same-decoder assessment and fixed-ID paired front/back figures with legible overlays.
+- [x] Run tiny integrated assessment, inspect rendered PNG; Expected matched frames, both colored shapes visible; commit.
 
 ### Task 3: Colab delivery, compatibility and review
 
@@ -67,3 +67,8 @@ student_readout/README.md, README.md, tools/package_object_jepa.py, tests/test_s
 - Preserve old source-bound decoder experiment by adding a new package rather than modifying its hashed Python files; a small trainer adapter is needed for correctly labeled student provenance.
 
 - Task1:4 tests RED→GREEN; final-last archive selection, normalized student-only all-grid features, full-only cache, corruption checks and decoder resume verified.
+- Task2:3 evaluation tests RED→GREEN; same-decoder full/partial conditions,
+  partial-only XYZ extraction, exact resumed cases and missing PLY regeneration.
+  Renderer inspected with explicitly synthetic mesh perturbation: blue edges and
+  orange samples both legible, front/back solid views and shared bounds preserved.
+  Existing source hash checks remain exact. Full suite69 passed.

@@ -18,6 +18,9 @@ def modules():
 
 def test_direct_student_encodes_all_cells_for_full_and_partial_without_other_networks(mini_inputs):
     common,_,_=modules();data,manifest,checkpoint=mini_inputs
+    # Make teacher features identically zero so accidentally selecting EMA cannot pass.
+    state=torch.load(checkpoint,weights_only=False);state['model']['teacher.norm.weight'].zero_()
+    torch.save(state,checkpoint)
     encoder,meta=common.load_student(checkpoint,manifest['hash'],'cpu',verification=True)
     assert all(not p.requires_grad for p in encoder.parameters()) and not encoder.training
     obj=manifest['objects'][0]
@@ -28,6 +31,7 @@ def test_direct_student_encodes_all_cells_for_full_and_partial_without_other_net
         actual=common.student_features(encoder,cloud)
         np.testing.assert_allclose(actual,F.layer_norm(expected[0],(24,)).numpy(),atol=1e-6)
         assert actual.shape==(64,24) and len(indices[0])==64
+        assert not np.allclose(actual,0), 'EMA teacher was selected instead of the student'
     assert meta['feature_source']=='frozen_student' and meta['predictor_used'] is False
     assert not np.allclose(common.student_features(encoder,full),common.student_features(encoder,partial))
 
@@ -78,3 +82,10 @@ def test_student_decoder_trains_only_readout_and_resumes_exact_provenance(tmp_pa
     state=torch.load(run/'last.pt',weights_only=False);state['run']['cache_content_hash']='different'
     torch.save(state,run/'last.pt')
     with pytest.raises(ValueError,match='differs|mismatch'):train.train_decoder(root,run,cfg,resume=True,verification=True)
+
+
+def test_stale_feature_extraction_source_is_refused_even_before_new_training(tmp_path,mini_inputs,monkeypatch):
+    _,cache,_=modules();data,_,checkpoint=mini_inputs;root=tmp_path/'cache'
+    cache.prepare_cache(data,checkpoint,root,small_config(),verification=True)
+    monkeypatch.setattr(cache,'source_hash',lambda:'changed-feature-implementation')
+    with pytest.raises(ValueError,match='source|differs'):cache.Records(root,'train')

@@ -61,6 +61,7 @@ def prepare_cache(data,checkpoint,output,config=DecoderConfig(),verification=Fal
 class Records:
     def __init__(self,root,split):
         self.root=Path(root);self.manifest=json.loads((self.root/'manifest.json').read_text())
+        if self.manifest['source_hash']!=source_hash():raise ValueError('Student cache feature source differs; rebuild with matching source')
         ready=json.loads((self.root/'ready.json').read_text());self.content_hash=ready['content_hash'];self.hashes=ready['records']
         if (digest({k:v for k,v in self.manifest.items() if k!='hash'})!=self.manifest['hash'] or
             ready['cache_hash']!=self.manifest['hash'] or digest(self.hashes)!=self.content_hash):

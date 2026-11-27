@@ -1,6 +1,7 @@
 """Experiment identity, final-checkpoint restoration and student-only inference."""
 from pathlib import Path
 import json
+import zipfile
 
 import numpy as np
 import torch
@@ -20,7 +21,7 @@ def source_hash():
 
 def restore_inputs(dataset_zip,results_zip,work,verification=False):
     # Reuse the validated archived dataset restoration; select final weights explicitly.
-    with __import__('zipfile').ZipFile(results_zip) as bundle:
+    with zipfile.ZipFile(results_zip) as bundle:
         if 'runs/mixed/last.pt' not in bundle.namelist():raise ValueError('Final mixed/last.pt missing from results ZIP')
     restored=restore_pilot(dataset_zip,results_zip,work,verification)
     root=safe_extract(results_zip,Path(work)/'jepa_source',selected={'runs/mixed/last.pt'})

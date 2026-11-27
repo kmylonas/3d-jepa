@@ -64,11 +64,11 @@ wrong/same-family context; fixed queries and per-object metrics.
 Files: tools/build_decoder_notebook.py, notebooks/object_grid_jepa_decoder_colab.ipynb,
 decoding/README.md, pyproject.toml, tools/package_object_jepa.py; tests/test_decoder_delivery.py.
 
-- [ ] Write failing notebook/archive/storage checks.
-- [ ] Build GitHub+Drive restore workflow, hardware gates, cache/smoke/train/eval,
+- [x] Write failing notebook/archive/storage checks.
+- [x] Build GitHub+Drive restore workflow, hardware gates, cache/smoke/train/eval,
   display figures, download outputs, optional shutdown; update source bundle.
-- [ ] Run complete tests, notebook schema/AST and portable bundle checks.
-- [ ] Fresh whole-branch review, one regression-tested fix pass; commit and push
+- [x] Run complete tests, notebook schema/AST and portable bundle checks.
+- [x] Fresh whole-branch review, one regression-tested fix pass; commit and push
   the authorized repository update; verify remote and delivery links.
 
 ## Execution ledger
@@ -110,3 +110,8 @@ decoding/README.md, pyproject.toml, tools/package_object_jepa.py; tests/test_dec
   predictor features contain geometry.
 - Final: Ruling: trained reconstruction quality/full-pilot duration require the
   user's Colab GPU run; local verification establishes pipeline correctness only.
+- Delivery verified: pushed to GitHub main; fresh remote clone59 tests passed;
+  raw published notebook matches the tested24-cell notebook exactly. Portable
+  source bundle59 tests passed; pip check clean; legacy root Python byte-identical;
+  the actual user archive and mixed checkpoint source hash load successfully.
+- Completion: notebook/CPU verification only; no full GPU training executed locally.

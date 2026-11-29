@@ -1,0 +1,9 @@
+# Frozen encoder and predictor geometry comparison
+
+Add a third pathway to the approved matched geometry readout: trained final student (jepa), original-initialization random encoder (random), and final trained student plus trained predictor (predictor). Freeze all JEPA parameters. Fit one separate local occupancy decoder per pathway on full-cloud features. Evaluate both full and camera-partial input on the same held-out objects/views.
+
+The predictor uses the original GridJEPA.infer path, with observed-cell encoder context and predictions at every grid location. Encoder-only paths retain the existing dense-grid context. This is explicitly a pathway comparison, not a controlled isolation of predictor depth. Preserve raw predictor outputs; retain existing normalization for encoder-only outputs. No teacher features, fine-tuning, dataset regeneration or new labels enter inference.
+
+Match decoder initialization seed17, capacity3x128, 3000 updates, shared object/query schedule, shared occupancy supervision, validation every100 updates and per-arm lowest full-cloud validation BCE. One encoder/head seed only. Compare all three pairs using object-clustered bootstrap, explicit failures/undefined pairs, full and hidden IoU/distance/F-score. Plot front/back GT plus all three reconstructions, full and partial separately.
+
+Keep old hashed sources immutable and put new experiment under predictor_comparison. Bind cache/checkpoints/protocols to source, data, active frozen pathway state, runtime and artifact checksums. Verify full completion and validation selection before assessment. Resume safely. Full GPU computation belongs in Colab; tiny CPU fixtures only locally. New notebook uses existing dataset/pilot ZIPs, separate checkout and Drive output, persistent live logs; dataset/features remain temporary. Preserve old workflows.

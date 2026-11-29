@@ -66,3 +66,32 @@ def test_predictor_head_selection_identity_is_checked(tmp_path,comparison_inputs
     cache.prepare_cache(data,checkpoint,root,cfg,verification=True);train.train_decoders(root,runs,cfg,verification=True)
     selection=runs/'predictor'/'selection.json';value=json.loads(selection.read_text());value['validation_bce']+=1;selection.write_text(json.dumps(value))
     with pytest.raises(ValueError,match='select|minimum'):evaluate.evaluate_comparison(data,checkpoint,root,runs,tmp_path/'out',cfg,verification=True)
+
+
+@pytest.mark.parametrize('field,value',[('steps',1),('seed',18)])
+def test_smoke_or_different_seed_heads_cannot_qualify_for_requested_main_protocol(tmp_path,comparison_inputs,field,value):
+    from dataclasses import replace
+    evaluate=module()
+    from object_grid_jepa.predictor_comparison import cache,train
+    data,_,checkpoint=comparison_inputs;cfg=small_config();root=tmp_path/'cache';runs=tmp_path/'smoke_runs'
+    cache.prepare_cache(data,checkpoint,root,cfg,verification=True)
+    train.train_decoders(root,runs,replace(cfg,**{field:value}),verification=True)
+    with pytest.raises(ValueError,match='requested.*training|training.*protocol|budget'):
+        evaluate.evaluate_comparison(data,checkpoint,root,runs,tmp_path/'out',cfg,verification=True)
+
+
+def test_geometry_dependency_change_blocks_old_case_reuse_but_query_chunk_can_change(tmp_path,comparison_inputs,monkeypatch):
+    from dataclasses import replace
+    evaluate=module()
+    from object_grid_jepa.predictor_comparison import cache,train
+    data,_,checkpoint=comparison_inputs;cfg=small_config();root=tmp_path/'cache';runs=tmp_path/'runs';out=tmp_path/'out'
+    cache.prepare_cache(data,checkpoint,root,cfg,verification=True);train.train_decoders(root,runs,cfg,verification=True)
+    report=evaluate.evaluate_comparison(data,checkpoint,root,runs,out,cfg,verification=True)
+    assert 'assessment_runtime' in report['protocol'], 'Geometry dependencies must bind the assessment protocol'
+    signature=report['protocol']['assessment_runtime']
+    assert {'scikit-image','trimesh','rtree','scipy','matplotlib','pillow'}<=set(signature)
+    # Decoding chunk size is an evaluation option, not a decoder training budget.
+    evaluate.evaluate_comparison(data,checkpoint,root,runs,tmp_path/'chunked',replace(cfg,query_chunk=32),verification=True)
+    monkeypatch.setattr(evaluate,'assessment_signature',lambda:dict(signature,**{'scikit-image':'changed-version'}))
+    with pytest.raises(ValueError,match='protocol differs'):
+        evaluate.evaluate_comparison(data,checkpoint,root,runs,out,cfg,verification=True)

@@ -69,8 +69,8 @@ figures and reports; no dataset. Logs stream live and heartbeat while quiet.
 On resume pin SOURCE_REF to the recorded commit and retain the same numerical
 runtime; checkpoints reject changed feature/runtime/source identities. Separate
 100-update smoke runs precede fresh main heads. All three main budgets must
-finish before evaluation. Validation-selection records and mesh/figure/case
-checksums are verified before reuse. Results export excludes dataset/features.
+finish before evaluation. Validation-selection records, requested training budget/configuration, geometry-library
+versions and mesh/figure/case checksums are verified before reuse. Results export excludes dataset/features.
 Old experiment packages remain byte-identical for checkpoint compatibility.
 
 CPU verification uses only tiny fixtures; scientific extraction/training and

@@ -2,6 +2,7 @@
 import argparse
 from dataclasses import asdict
 import json
+from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +25,15 @@ METRICS=('full_iou','hidden_iou','surface_mean_mm','hidden_completeness_mm','sur
 
 
 CONTRASTS=(('jepa','random'),('predictor','jepa'),('predictor','random'))
+TRAINING_FIELDS=('hidden','depth','steps','objects_per_step','queries_per_object',
+                 'cache_queries','validate_every','learning_rate','seed')
+
+
+def assessment_signature():
+    # Geometry and renderer versions can change on a Colab reset independently
+    # of Torch/NumPy. They must participate in saved-case protocol identity.
+    return {name:version(name) for name in ('scikit-image','trimesh','rtree','scipy','matplotlib','pillow')}
+
 
 
 def paired_gains(rows):
@@ -122,6 +132,8 @@ def evaluate_comparison(data,checkpoint,cache,runs,output,config=DecoderConfig()
     for arm in ARMS:
         state=torch.load(runs/arm/'best.pt',map_location='cpu',weights_only=False);run=state['run']
         last=torch.load(runs/arm/'last.pt',map_location='cpu',weights_only=False)
+        if any(run['config'].get(k)!=getattr(config,k) for k in TRAINING_FIELDS):
+            raise ValueError('Decoder training protocol differs from requested training budget/configuration')
         if last['run']!=run or last['step']!=run['config']['steps'] or not 0<state['step']<=last['step']:raise ValueError('All matched decoder runs must be complete')
         try:selection=json.loads((runs/arm/'selection.json').read_text())
         except (OSError,ValueError):raise ValueError('Missing/invalid decoder validation-selection record') from None
@@ -152,6 +164,7 @@ def evaluate_comparison(data,checkpoint,cache,runs,output,config=DecoderConfig()
     for family in sorted({o['family'] for o in objects}):selected+=sorted(o['id'] for o in objects if o['family']==family)[:2]
     protocol=dict(config=asdict(config),source_hash=source_hash(),cache_hash=meta['hash'],cache_content_hash=records['jepa'].content_hash,
                   decoder_files={a:file_sha256(runs/a/'best.pt') for a in ARMS},data_hash=manifest['hash'],extraction=runtime,
+                  assessment_runtime=assessment_signature(),
                   pathway_hashes=meta['pathway_hashes'],token_policies=meta['token_policies'],
                   feature_normalization=meta['feature_normalization'],views=[v['id'] for v in views],figure_objects=selected,verification_only=verification)
     protocol['hash']=digest(protocol);output.mkdir(parents=True,exist_ok=True)

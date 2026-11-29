@@ -58,3 +58,15 @@ It fits separate geometry decoders on trained/random frozen encoder features
 with identical initialization, queries, labels, sampling schedule and budget,
 then measures paired full/partial reconstruction gains on held-out objects.
 See [comparison details](object_grid_jepa/encoder_comparison/README.md).
+
+## Compare encoder and predictor pathways
+
+[Open the three-pathway comparison Colab](https://colab.research.google.com/github/kmylonas/3d-jepa/blob/main/notebooks/object_grid_jepa_predictor_comparison_colab.ipynb).
+It fits three matched local geometry decoders: trained encoder, random encoder,
+and trained encoder plus trained JEPA predictor. Models remain frozen; all heads
+train on full clouds and evaluate both full and camera-partial clouds. The report
+includes paired hidden-surface scores and matched front/back reconstructions.
+This compares original inference pathways; the predictor uses observed-cell
+context while encoder-only baselines use all grid cells.
+Existing dataset/pilot ZIPs are reused, with isolated Drive outputs.
+See [pathway details](object_grid_jepa/predictor_comparison/README.md).

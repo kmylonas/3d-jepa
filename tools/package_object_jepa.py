@@ -339,7 +339,9 @@ def build_bundle(path):
     files.extend(sorted((ROOT/'object_grid_jepa/decoding').glob('*.py')))
     files.extend(sorted((ROOT/'object_grid_jepa/student_readout').glob('*.py')))
     files.extend(sorted((ROOT/'object_grid_jepa/encoder_comparison').glob('*.py')))
-    files.extend(p for p in [ROOT/'object_grid_jepa/encoder_comparison/README.md',
+    files.extend(sorted((ROOT/'object_grid_jepa/predictor_comparison').glob('*.py')))
+    files.extend(p for p in [ROOT/'object_grid_jepa/predictor_comparison/README.md',
+                 ROOT/'notebooks/object_grid_jepa_predictor_comparison_colab.ipynb',ROOT/'object_grid_jepa/encoder_comparison/README.md',
                  ROOT/'notebooks/object_grid_jepa_encoder_comparison_colab.ipynb',ROOT/'object_grid_jepa/student_readout/README.md',
                  ROOT/'notebooks/object_grid_jepa_student_readout_colab.ipynb',ROOT/'object_grid_jepa/decoding/README.md',
                  ROOT/'notebooks/object_grid_jepa_decoder_colab.ipynb',ROOT/'object_grid_jepa/README.md',ROOT/'notebooks/object_grid_jepa_colab.ipynb',
